@@ -1,0 +1,86 @@
+{
+  "base_seed": 20260503,
+  "carb_grid_g": 5,
+  "constants_source": "src/envs/parameters.py::HovorkaConstants",
+  "epsilon": 1e-09,
+  "files": {
+    "meal_days": {
+      "test": "meal_days_test.json",
+      "train": "meal_days_train.json",
+      "val": "meal_days_val.json"
+    },
+    "patient_day_pairs": {
+      "test": "test_patient_day_pairs.json",
+      "train": "train_patient_day_pairs.json",
+      "val": "val_patient_day_pairs.json"
+    },
+    "patients": {
+      "test": "patients_test.json",
+      "train": "patients_train.json",
+      "val": "patients_val.json"
+    }
+  },
+  "generated_at_utc": "2026-05-03T12:31:08Z",
+  "lognormal": {
+    "interpretation": "parameters.py mean/std are treated as the actual mean/std of the lognormal patient-parameter distribution",
+    "no_clipping": true,
+    "rejection_bounds": "[max(mean - std, epsilon), mean + std]"
+  },
+  "meal_carb_ranges_g": {
+    "breakfast": [
+      30,
+      70
+    ],
+    "dinner": [
+      45,
+      100
+    ],
+    "lunch": [
+      45,
+      90
+    ]
+  },
+  "meal_windows_min": {
+    "breakfast": [
+      420,
+      540
+    ],
+    "dinner": [
+      1140,
+      1260
+    ],
+    "lunch": [
+      720,
+      840
+    ]
+  },
+  "notes": "CGM/noise modelling is intentionally deferred to future work; this generator does not produce CGM signals.",
+  "parameters_source": "src/envs/parameters.py::get_population_parameter_table",
+  "schema_version": "1.0.0",
+  "seeds": {
+    "meal_days_test": 20260706,
+    "meal_days_train": 20260704,
+    "meal_days_val": 20260705,
+    "pairs_test": 20260806,
+    "pairs_train": 20260804,
+    "pairs_val": 20260805,
+    "patients_test": 20260606,
+    "patients_train": 20260604,
+    "patients_val": 20260605
+  },
+  "splits": {
+    "test": {
+      "n_meal_days": 100,
+      "n_patients": 50
+    },
+    "train": {
+      "n_meal_days": 500,
+      "n_patients": 200
+    },
+    "val": {
+      "n_meal_days": 50,
+      "n_patients": 50
+    }
+  },
+  "time_grid_min": 5
+}

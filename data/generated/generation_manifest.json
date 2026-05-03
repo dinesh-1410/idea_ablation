@@ -1,0 +1,57 @@
+{
+  "files": [
+    {
+      "n_records": 0,
+      "path": "generation_config.json",
+      "sha256": "b1af9b1cb82f4c5f0ea62d51938ab9be1ac02947224f6f5fd00e3d06fabe4f66"
+    },
+    {
+      "n_records": 200,
+      "path": "patients_train.json",
+      "sha256": "b1f46b334d7181b898ced71b9f6c123c66463aed324b4255b6749843be69e72c"
+    },
+    {
+      "n_records": 500,
+      "path": "meal_days_train.json",
+      "sha256": "706d8d3bfd41ed781840fcba43a1b34a0a4beb7a3e473d9f9cdfdb118b612655"
+    },
+    {
+      "n_records": 100000,
+      "path": "train_patient_day_pairs.json",
+      "sha256": "63ca3e4f4e7db7136f979198c3ca9d0b2b414999f9e71880f3ee88b3744ce542"
+    },
+    {
+      "n_records": 50,
+      "path": "patients_val.json",
+      "sha256": "d12eda7391be17455864b5c8bc5787007bc869dfdacf3ff674daebaf6b43140a"
+    },
+    {
+      "n_records": 50,
+      "path": "meal_days_val.json",
+      "sha256": "addc27b7e5c1a6889b9f2406b3b7f416995bf0537606c7bccafcfb442177187c"
+    },
+    {
+      "n_records": 2500,
+      "path": "val_patient_day_pairs.json",
+      "sha256": "6cc240bab2f2e3d645186c2a61a1db18ce9825db6f245cd282a8c55eac9fbf95"
+    },
+    {
+      "n_records": 50,
+      "path": "patients_test.json",
+      "sha256": "34730332d13edef150fd1bcb73449e309323b57b9d6a7bc1461549fc47f6d465"
+    },
+    {
+      "n_records": 100,
+      "path": "meal_days_test.json",
+      "sha256": "a039fff8cae4fabd66c2dbea4a2b37b0facb564a2e7477a800a1ac0d5c59dadf"
+    },
+    {
+      "n_records": 5000,
+      "path": "test_patient_day_pairs.json",
+      "sha256": "0f76ac4058bb93881fe5fc6d448115efa85fb14becf49bdcf9c8e61aa5e40a19"
+    }
+  ],
+  "schema_version": "1.0.0",
+  "validation_failures": [],
+  "validation_passed": true
+}

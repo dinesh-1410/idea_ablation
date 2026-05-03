@@ -81,12 +81,9 @@ artifacts/*
 artifacts/plots/*
 !artifacts/plots/.gitkeep
 
-# Reproducibly generated datasets
-# Commit small JSON dataset definitions
-!data/generated/
-!data/generated/**/*.json
-
-# Ignore large generated binary/data files
+# Reproducibly generated datasets: JSON under data/generated/ is tracked.
+# Regenerate with: python -m src.data.generate_datasets --output-dir data/generated
+# Ignore large/binary sidecar artefacts if added later.
 data/generated/**/*.pkl
 data/generated/**/*.pt
 data/generated/**/*.npy
