@@ -1,13 +1,23 @@
 # Insulin RL Controller
 
 **Safety-Shielded Recurrent Reinforcement Learning for Insulin Dosing on a Compact
-Nonlinear Glucose–Insulin Model Under Realistic CGM Noise.**
+Nonlinear Glucose–Insulin (Hovorka) Model.**
+
+Simulator glucose is passed through a modular **observation layer** (default: identity)
+before the policy sees it. **CGM/noise modelling is intentionally deferred to future work**
+—the default layer reports true plasma glucose unchanged; subclasses of
+``ObservationLayer`` in `src/envs/cgm_sensor.py` can be added later without altering
+the env–solver core. Safety and rewards use **true** simulator glucose.
 
 This repository contains the research codebase for a Dual Degree Project that
 investigates a compute-constrained insulin dosing controller trained on the
 Hovorka glucose–insulin simulation model, with a focus on safety-shielded
-recurrent Soft Actor-Critic (SAC) reinforcement learning under realistic
-continuous glucose monitor (CGM) noise.
+recurrent Soft Actor-Critic (SAC) reinforcement learning.
+
+## Control loop (simulation)
+
+Hovorka simulator (true glucose) → observation layer (identity) → controller →
+safety shield → insulin action → Hovorka simulator.
 
 ## Important Disclaimer
 
@@ -30,7 +40,7 @@ There is intentionally **no MPC controller** in this project.
 
 ## Compute Layout
 
-- The Hovorka simulator, CGM noise model, meal generator, patient profiles,
+- The Hovorka simulator, modular observation (deferred CGM) layer, meal generator, patient profiles,
   safety shield, baseline controller rollouts, and evaluation routines are
   designed to run on **CPU / vCPUs** using NumPy and SciPy.
 - Only the **recurrent SAC** neural network training (actor / critic networks
@@ -53,7 +63,7 @@ insulin-rl-controller/
 │                          evaluation protocol, defaults).
 │
 ├── src/                   Main Python package.
-│   ├── envs/              Hovorka model, CGM sensor, meals, insulin
+│   ├── envs/              Hovorka model, observation layer (deferred CGM), meals, insulin
 │   │                      kinetics, patient profiles, gym-style env wrapper.
 │   ├── controllers/       Base controller interface, rule-based, PID, RL,
 │   │                      and safety-shield logic.
@@ -80,7 +90,7 @@ insulin-rl-controller/
 ├── outputs/               Generated artefacts (figures, logs, model
 │                          checkpoints, rollouts, evaluation results).
 │
-└── docs/                  Written notes on the model, CGM, controllers,
+└── docs/                  Notes on the model, observation / CGM roadmap, controllers,
                            safety shield, evaluation protocol, and known
                            limitations.
 ```

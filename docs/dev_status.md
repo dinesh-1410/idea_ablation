@@ -14,8 +14,10 @@ without re-reading the whole repo.
 ## 1. Project one-liner
 
 Safety-shielded recurrent reinforcement learning for insulin dosing on a
-compact non-linear glucose-insulin (Hovorka 2004) simulator under realistic
-CGM noise, targeted at a resource-limited primary-healthcare setting.
+compact non-linear glucose-insulin (Hovorka 2004) simulator with a modular
+observation boundary (identity for now; **CGM/noise modelling is intentionally
+deferred to future work**),
+targeted at a resource-limited primary-healthcare setting.
 Simulation-only research code; not a medical device.
 
 Three controllers will eventually be compared on the same simulator and
@@ -52,7 +54,8 @@ NOT started yet (out of scope for this stage):
   `src/controllers/rl_controller.py` are still docstring-only stubs.
 - PID and rule-based baseline controllers -- stubs.
 - Safety shield internals -- stub.
-- CGM noise model (`src/envs/cgm_sensor.py`) -- stub.
+- **CGM/noise observation modelling** (`src/envs/cgm_sensor.py`) --
+  deferred; **identity** `ObservationLayer` only in the active loop.
 - Glycemic-metrics evaluation pipeline (`src/evaluation/*`) -- stubs.
 
 ## 3. Environment
@@ -245,11 +248,11 @@ Generated artifacts (gitignored except `.gitkeep`):
 
 Untouched stubs (still docstring-only; will be filled in later stages):
 
-- `src/envs/cgm_sensor.py`
 - `src/controllers/{base_controller,pid_controller,rl_controller,rule_based_controller,safety_shield}.py`
 - `src/training/{callbacks,recurrent_sac,replay_buffer,rewards,train_rl}.py`
-- `src/evaluation/*`, `src/rollout/*`, `src/experiments/*`
-- Their corresponding test stubs (`test_cgm_sensor.py`, `test_metrics.py`, `test_pid_controller.py`, `test_rule_based_controller.py`, `test_safety_shield.py`).
+- `src/evaluation/*`, `src/rollout/*`, `src/experiments/*` (except observation-layer smoke script if present)
+- **Implemented (not stub):** `src/envs/cgm_sensor.py` -- identity `ObservationLayer` boundary; CGM/noise deferred.
+- Their corresponding test stubs (`test_metrics.py`, `test_pid_controller.py`, `test_rule_based_controller.py`, `test_safety_shield.py`). **`tests/test_cgm_sensor.py`** exercises the observation boundary.
 
 ## 8. Key design decisions locked in
 
@@ -383,16 +386,15 @@ build. Outcome:
   env debugging but will need a frame-stack wrapper or a recurrent
   policy when SAC training begins.
 
-- **CGM realism explicitly *not* claimed.** `model_audit.md`
-  section 8b states that the env returns plasma / model glucose
-  converted to mg/dL with no sensor lag / noise / calibration bias /
-  dropout, so the current tests are simulator-core tests, not
-  sensor-realistic closed-loop tests.
+- **CGM realism explicitly *not* in-loop.** `model_audit.md`
+  section 8b: **CGM/noise modelling is intentionally deferred to future work.**
+  The env applies `IdentityObservationLayer` so policy-facing glucose equals
+  true simulator glucose; safety and rewards use true glucose.
 
-- **Latest pytest result:** `43 passed in ~6 s`, no warnings.
+- **Latest pytest result:** `55 passed` after observation-layer wiring (local run).
 
 - **Remaining stubs (next stages):**
-  - CGM noise (`src/envs/cgm_sensor.py`)
+  - Non-identity observation / CGM model (extend `src/envs/cgm_sensor.py` when literature stabilises)
   - Glycemic-metrics module (`src/evaluation/metrics.py`)
   - Rule-based controller (`src/controllers/rule_based_controller.py`)
   - PID controller (`src/controllers/pid_controller.py`)
@@ -406,12 +408,12 @@ build. Outcome:
 
 Suggested next stages, in order of typical project flow:
 
-1. CGM noise model in `src/envs/cgm_sensor.py` (sampling rate, sensor lag, calibration bias, AR-style correlated noise) + `tests/test_cgm_sensor.py`.
-2. Glycemic-metrics module (`src/evaluation/metrics.py`): time-in-range, time-below, LBGI/HBGI, mean / SD / CV, MAGE.
-3. Rule-based controller (`src/controllers/rule_based_controller.py`) and PID baseline (`src/controllers/pid_controller.py`).
-4. Safety shield (`src/controllers/safety_shield.py`): hard limits on insulin command given current glucose.
-5. Recurrent-SAC training (`src/training/recurrent_sac.py`, `src/training/train_rl.py`, `src/training/replay_buffer.py`).
-6. End-to-end evaluation pipeline (`src/evaluation/run_evaluation.py`, `scripts/evaluate_all.py`).
+1. Glycemic-metrics module (`src/evaluation/metrics.py`): time-in-range, time-below, LBGI/HBGI, mean / SD / CV, MAGE.
+2. Rule-based controller (`src/controllers/rule_based_controller.py`) and PID baseline (`src/controllers/pid_controller.py`).
+3. Safety shield (`src/controllers/safety_shield.py`): hard limits on insulin command given current glucose.
+4. Recurrent-SAC training (`src/training/recurrent_sac.py`, `src/training/train_rl.py`, `src/training/replay_buffer.py`).
+5. End-to-end evaluation pipeline (`src/evaluation/run_evaluation.py`, `scripts/evaluate_all.py`).
+6. **Future:** non-identity CGM / observation error in `src/envs/cgm_sensor.py` once a defensible model is chosen; extend `tests/test_cgm_sensor.py`.
 
 The simulator is intentionally modular -- a new reward function or a new
 controller drops in without touching `hovorka_model.py`.

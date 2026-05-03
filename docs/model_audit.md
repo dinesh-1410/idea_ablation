@@ -2,7 +2,8 @@
 
 **Snapshot:** 2026-05-02
 **Scope:** simulator core only (Hovorka 2004 ODE + adaptive solver + Gym
-env + meal/insulin inputs + unit conversions). RL/CGM/safety-shield
+env + meal/insulin inputs + unit conversions + identity observation boundary).
+RL training, non-identity observation / CGM modelling, and safety-shield
 audited only for *non-claims*.
 
 This document is the line-by-line audit of the simulator as implemented
@@ -12,6 +13,7 @@ in [src/envs/hovorka_model.py](../src/envs/hovorka_model.py),
 [src/envs/insulin.py](../src/envs/insulin.py),
 [src/envs/meals.py](../src/envs/meals.py),
 [src/utils/units.py](../src/utils/units.py),
+[src/envs/cgm_sensor.py](../src/envs/cgm_sensor.py),
 [src/envs/hovorka_env.py](../src/envs/hovorka_env.py).
 
 The reference document for the equations themselves is
@@ -442,10 +444,12 @@ The current observation is
 
 defined in
 [src/envs/hovorka_env.py::HovorkaGymEnv._build_observation](../src/envs/hovorka_env.py).
-It is sufficient for env debugging and for non-recurrent baselines
-(rule-based, PID), but the project plan calls for a recurrent SAC
-controller that needs *recent CGM and insulin history* visible to the
-policy. When that stage starts, do one of:
+The first channel is driven by
+[src/envs/cgm_sensor.py::ObservationLayer.observe_glucose_mgdl](../src/envs/cgm_sensor.py)
+(default: identity on true Q1/VG glucose). It is sufficient for env
+debugging and for non-recurrent baselines (rule-based, PID), but the
+project plan calls for a recurrent SAC controller that may need *recent
+history* visible to the policy. When that stage starts, do one of:
 
 - Add a `gymnasium.wrappers.FrameStack` (or equivalent) wrapper that
   stacks the last K observations (cheap, drop-in).
@@ -457,35 +461,20 @@ Do **not** modify `HovorkaGymEnv.observation_space` until that decision
 is made -- the current shape is already vector-env compatible and is
 what the existing tests assume.
 
-A TODO marker is in
-[src/envs/hovorka_env.py](../src/envs/hovorka_env.py) above
-`_build_observation` to flag this.
+### 8b. CGM / observation-error modelling (deferred)
 
-### 8b. CGM realism (not yet implemented)
-
-[src/envs/cgm_sensor.py](../src/envs/cgm_sensor.py) is still a
-docstring-only stub. The current Gym env returns *plasma / model
-glucose converted to mg/dL*, **not** a noisy / lagged CGM measurement.
-That means:
-
-- Observed glucose tracks the true Q1/VG instantaneously.
-- No sensor lag, no calibration bias, no AR-style sensor noise, no
-  dropout.
-
-Therefore the existing tests are *simulator-core* tests, **not**
-sensor-realistic closed-loop tests. CGM realism (sampling rate, lag,
-calibration drift, AR noise, dropout) will be implemented in the next
-stage and is explicitly **not** claimed by anything in this audit.
-
-The downstream RL controller will see CGM noise *only* once that stage
-lands; until then any RL training would be against an idealised noise-
-less measurement.
+**CGM/noise modelling is intentionally deferred to future work.**
+[src/envs/cgm_sensor.py](../src/envs/cgm_sensor.py) defines
+`ObservationLayer` and `IdentityObservationLayer`: the controller’s
+glucose observation equals true simulator glucose. No sensor lag, AR noise,
+bias drift, dropout, or pressure effects run in the active loop. A future
+subclass may sit between the ODE and `_build_observation` without changing
+`HovorkaGymEnv`’s solver or safety logic (which continue to use true glucose).
 
 ## 9. Suggested next steps after this pass
 
-1. CGM noise model (`src/envs/cgm_sensor.py`) plus `tests/test_cgm_sensor.py`.
-2. Glycemic-metrics module (`src/evaluation/metrics.py`): TIR, TBR, LBGI/HBGI, MAGE, mean / SD / CV.
-3. Rule-based and PID baseline controllers.
-4. Safety shield (hard limits on insulin command given current glucose).
-5. Recurrent SAC training.
-6. End-to-end evaluation pipeline.
+1. Glycemic-metrics module (`src/evaluation/metrics.py`): TIR, TBR, LBGI/HBGI, MAGE, mean / SD / CV.
+2. Rule-based and PID baseline controllers.
+3. Safety shield (hard limits on insulin command given current glucose).
+4. Recurrent SAC training.
+5. End-to-end evaluation pipeline.

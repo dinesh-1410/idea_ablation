@@ -2,6 +2,8 @@
 
 Used by both :func:`src.envs.hovorka_model.simulate_step` (indirectly,
 through the env) and :class:`src.envs.hovorka_env.HovorkaGymEnv`.
+Threshold checks use **true** simulator plasma glucose (mg/dL), not the
+post-observation-layer value seen by the policy.
 
 The checks fall in three categories:
 

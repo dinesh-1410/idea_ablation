@@ -28,7 +28,8 @@ def test_gym_env_24h():
     )
     obs, info = env.reset(seed=0)
     assert obs.shape == (4,)
-    assert "glucose_mgdl" in info
+    assert "observed_glucose_mgdl" in info
+    assert info["observed_glucose_mgdl"] == info["glucose_mgdl"]
 
     n_completed = 0
     truncated = False
