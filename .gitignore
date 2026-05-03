@@ -1,0 +1,88 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+.env
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/*
+
+# Testing / coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.cache
+
+# Type checking
+.mypy_cache/
+.pyre/
+.pytype/
+
+# PyTorch / training artefacts
+*.pt
+*.pth
+*.ckpt
+
+# Generated outputs (keep folders, ignore contents)
+outputs/figures/*
+outputs/logs/*
+outputs/models/*
+outputs/rollouts/*
+outputs/results/*
+!outputs/figures/.gitkeep
+!outputs/logs/.gitkeep
+!outputs/models/.gitkeep
+!outputs/rollouts/.gitkeep
+!outputs/results/.gitkeep
+
+# Generated simulator artifacts (keep folder, ignore contents)
+artifacts/*
+!artifacts/.gitkeep
+!artifacts/plots/
+artifacts/plots/*
+!artifacts/plots/.gitkeep
+
+# TensorBoard
+runs/
+
+# Local notes / scratch
+scratch/
+*.local.*

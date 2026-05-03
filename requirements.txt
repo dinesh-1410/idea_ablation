@@ -1,0 +1,23 @@
+# Core scientific stack (CPU simulator)
+numpy
+scipy
+pandas
+matplotlib
+
+# Configuration and utilities
+pyyaml
+tqdm
+
+# RL / deep learning (GPU training)
+torch
+gymnasium
+
+# Experiment tracking and logging
+tensorboard
+
+# Testing
+pytest
+
+# Notebooks
+jupyter
+ipykernel

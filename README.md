@@ -1,0 +1,90 @@
+# Insulin RL Controller
+
+**Safety-Shielded Recurrent Reinforcement Learning for Insulin Dosing on a Compact
+Nonlinear Glucose–Insulin Model Under Realistic CGM Noise.**
+
+This repository contains the research codebase for a Dual Degree Project that
+investigates a compute-constrained insulin dosing controller trained on the
+Hovorka glucose–insulin simulation model, with a focus on safety-shielded
+recurrent Soft Actor-Critic (SAC) reinforcement learning under realistic
+continuous glucose monitor (CGM) noise.
+
+## Important Disclaimer
+
+> This is **academic simulation-only research code**. It is **not** a medical
+> device, **not** clinical software, and **not** intended for real insulin
+> dosing or any patient-facing use. All experiments are run against an
+> in-silico simulator. No part of this codebase should be used to make
+> therapeutic decisions for any human or animal subject.
+
+## Project Goals
+
+The project compares three controllers on the same simulator and evaluation
+protocol:
+
+1. A simple **rule-based** baseline controller.
+2. A **PID** baseline controller.
+3. A **recurrent SAC** reinforcement learning controller, with a safety shield.
+
+There is intentionally **no MPC controller** in this project.
+
+## Compute Layout
+
+- The Hovorka simulator, CGM noise model, meal generator, patient profiles,
+  safety shield, baseline controller rollouts, and evaluation routines are
+  designed to run on **CPU / vCPUs** using NumPy and SciPy.
+- Only the **recurrent SAC** neural network training (actor / critic networks
+  and replay-buffer mini-batch updates) is intended to run on **GPU** via
+  PyTorch.
+- Replay-buffer mini-batches are converted to PyTorch tensors and moved to
+  the GPU only at training time; the simulator stays on CPU.
+- The `rollout/` package is structured so that CPU-parallel rollouts can be
+  added later without changing controller or environment code.
+
+## Directory Layout
+
+```
+insulin-rl-controller/
+├── README.md              Project description and disclaimer (this file).
+├── requirements.txt       Python dependency list.
+├── .gitignore             Files and folders excluded from version control.
+│
+├── config/                YAML configuration files (patients, controllers,
+│                          evaluation protocol, defaults).
+│
+├── src/                   Main Python package.
+│   ├── envs/              Hovorka model, CGM sensor, meals, insulin
+│   │                      kinetics, patient profiles, gym-style env wrapper.
+│   ├── controllers/       Base controller interface, rule-based, PID, RL,
+│   │                      and safety-shield logic.
+│   ├── training/          Recurrent SAC algorithm, replay buffer, reward
+│   │                      shaping, training loop, callbacks.
+│   ├── evaluation/        Glycemic metrics, evaluation runner, patient
+│   │                      profile suite, controller comparison.
+│   ├── rollout/           Single-worker rollouts, parallel-rollout
+│   │                      scaffolding, trajectory containers.
+│   ├── utils/             Config loading, logging, plotting, seeding,
+│   │                      unit conversions.
+│   └── experiments/       Small smoke-test scripts for each component.
+│
+├── scripts/               Top-level entry-point scripts for running
+│                          baselines, training, evaluation, and report
+│                          figure generation.
+│
+├── notebooks/             Jupyter notebooks for exploratory analysis,
+│                          tuning, and final results presentation.
+│
+├── tests/                 Unit tests for model, sensor, shield, baseline
+│                          controllers, metrics, and rollout logic.
+│
+├── outputs/               Generated artefacts (figures, logs, model
+│                          checkpoints, rollouts, evaluation results).
+│
+└── docs/                  Written notes on the model, CGM, controllers,
+                           safety shield, evaluation protocol, and known
+                           limitations.
+```
+
+## Status
+
+Repository is in initial scaffolding stage. Implementation will follow.

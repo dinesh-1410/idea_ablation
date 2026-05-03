@@ -1,0 +1,5 @@
+# Configuration for the PID baseline controller.
+#
+# This file will hold the PID gains (Kp, Ki, Kd), set-point, integrator
+# anti-windup limits, and any output saturation parameters used by the
+# PID baseline. Concrete values will be set during PID tuning.

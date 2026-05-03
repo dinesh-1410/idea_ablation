@@ -1,0 +1,6 @@
+# Default configuration for the insulin-rl-controller project.
+#
+# This file will hold global defaults shared across experiments
+# (simulation step size, episode length, random seed, output paths,
+# logging verbosity, device selection, etc.). Concrete keys will be
+# filled in once the simulator and training loop are implemented.

@@ -1,0 +1,7 @@
+# Configuration for the evaluation protocol.
+#
+# This file will define the evaluation suite: number of evaluation
+# episodes, episode duration, meal scenarios, patient profile set,
+# CGM noise seed, and the list of glycemic metrics to report
+# (e.g. time-in-range, time-below-range, mean glucose, LBGI/HBGI).
+# Concrete values will be set once metrics are implemented.

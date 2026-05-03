@@ -1,0 +1,6 @@
+# Configuration for the rule-based baseline controller.
+#
+# This file will hold the thresholds and dosing rules used by the
+# simple rule-based baseline (e.g. glucose target band, basal/bolus
+# behaviour, suspend-on-low rules). Concrete values will be set once
+# the controller is implemented.

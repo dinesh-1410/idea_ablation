@@ -1,0 +1,7 @@
+# Configuration for the recurrent SAC reinforcement learning controller.
+#
+# This file will hold network architecture (recurrent layer type and
+# size, MLP hidden sizes), SAC hyperparameters (learning rates, gamma,
+# tau, entropy target / alpha), replay buffer size, batch size, sequence
+# length, training schedule, and device selection. Concrete values will
+# be set once training is implemented.

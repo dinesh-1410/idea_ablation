@@ -1,0 +1,6 @@
+# Patient profile definitions for the Hovorka simulator.
+#
+# This file will define the in-silico virtual subjects used for training
+# and evaluation: nominal patient parameters and parameter perturbations
+# for inter-/intra-patient variability. Concrete parameter values will
+# be added once the Hovorka model is implemented.
