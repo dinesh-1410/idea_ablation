@@ -65,6 +65,10 @@ insulin-rl-controller/
 ├── src/                   Main Python package.
 │   ├── envs/              Hovorka model, observation layer (deferred CGM), meals, insulin
 │   │                      kinetics, patient profiles, gym-style env wrapper.
+│   ├── data/              Reproducible dataset generation: virtual
+│   │                      patients, randomized 24h meal-day schedules,
+│   │                      and deterministic patient-day pair orders
+│   │                      (see "Regenerate datasets" below).
 │   ├── controllers/       Base controller interface, rule-based, PID, RL,
 │   │                      and safety-shield logic.
 │   ├── training/          Recurrent SAC algorithm, replay buffer, reward
@@ -95,6 +99,46 @@ insulin-rl-controller/
                            limitations.
 ```
 
+## Regenerate datasets
+
+The simulator is fed from pre-generated, reproducible files instead of
+sampling patients or meal-days at training time. Regenerate them with
+either:
+
+```
+python -m src.data.generate_datasets --output-dir data/generated
+python scripts/generate_datasets.py  --output-dir data/generated
+```
+
+Add `--overwrite` to replace existing files, `--quiet` to skip the
+summary. Default sizes: 200 / 50 / 50 patients and 500 / 50 / 100 meal
+days for train / val / test, giving 100 000 / 2 500 / 5 000 patient–day
+pairs.
+
+Why deterministic generation:
+
+- Variable patient parameters (`SIT, SID, SIE, F01, EGP0`) are drawn
+  from a lognormal distribution whose actual mean / std equal the
+  values declared in `src/envs/parameters.py`, with rejection sampling
+  inside `[max(mean - std, eps), mean + std]` (no clipping). Every
+  other Hovorka parameter is a fixed constant (see
+  `HovorkaConstants`).
+- Each patient and meal-day uses a per-record child seed derived
+  via `numpy.random.SeedSequence.spawn`, so a record's values do not
+  depend on how many siblings are generated alongside it.
+- The patient–day pair list for each split is the full Cartesian
+  product of that split's patients and meal-days, shuffled once with
+  a fixed seed, then iterated in order during training. Training never
+  re-samples patients or meal-days.
+- `data/generated/generation_config.json` records every seed, size,
+  meal window, carb range, and grid increment used.
+  `data/generated/generation_manifest.json` records SHA256 hashes of
+  every generated file so reruns can be byte-compared.
+- CGM/noise modelling is intentionally deferred to future work and is
+  not part of dataset generation.
+
 ## Status
 
-Repository is in initial scaffolding stage. Implementation will follow.
+Repository is in initial scaffolding stage. Reproducible dataset
+generation (`src/data/`) is implemented; controller training pipelines
+are next.

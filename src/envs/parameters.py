@@ -10,8 +10,10 @@ Cleanly separates:
 
 Important modelling decisions encoded here:
 
-- ``TmaxI`` is a *constant* (lives in ``HovorkaConstants``,
-  ``sampled=False``). It is never drawn by ``sample_virtual_patient``.
+- ``TmaxI``, ``TmaxG_min``, compartment volumes ``VG_L_per_kg`` /
+  ``VI_L_per_kg``, insulin-action rates ``ka{1,2,3}_per_min``, and
+  plasma/glucose exchange ``ke_per_min``, ``k12_per_min`` are *constants*
+  (``HovorkaConstants``). They are never drawn by ``sample_virtual_patient``.
 - Basal insulin is *not* patient-specific. Whoever needs the nominal
   basal must use the project-level value computed by
   ``src.envs.basal_calibration`` and stored in
@@ -19,10 +21,6 @@ Important modelling decisions encoded here:
 - Each population row carries an explicit ``sampling_mode``:
   ``"normal"`` (uses ``mean`` / ``std``), ``"uniform"`` (uses
   ``lower`` / ``upper``), or ``"fixed"`` (always returns ``mean``).
-- ``TmaxG_min`` is sampled *uniformly* on an engineering range
-  ([20, 80] min) because Hovorka 2004 / Wilinska 2010 do not publish a
-  clean per-patient SD for it. See ``docs/model_audit.md`` section 5b
-  for the rationale.
 
 Nominal values follow Hovorka 2004 (`Nonlinear model predictive control
 of glucose concentration in subjects with type 1 diabetes`,
@@ -50,8 +48,27 @@ class HovorkaConstants:
     TmaxI_min: float = 55.0
     """Time-to-maximum of subcutaneous insulin absorption (min). Constant."""
 
+    TmaxG_min: float = 40.0
+    """Time-to-maximum of gut glucose absorption (min). Constant."""
+
     AG: float = 0.8
     """Carbohydrate bioavailability (dimensionless). Constant."""
+
+    VG_L_per_kg: float = 0.16
+    """Glucose distribution volume (L/kg). Hovorka 2004 Table 2 mean."""
+
+    VI_L_per_kg: float = 0.12
+    """Insulin distribution volume (L/kg). Hovorka 2004 Table 2 mean."""
+
+    ka1_per_min: float = 0.006
+    ka2_per_min: float = 0.06
+    ka3_per_min: float = 0.03
+
+    ke_per_min: float = 0.138
+    """Plasma insulin elimination rate (1/min). Hovorka 2004 Table 2 mean."""
+
+    k12_per_min: float = 0.066
+    """Glucose intercompartment transfer (1/min). Hovorka 2004 Table 2 mean."""
 
     glucose_threshold_low_mmol_l: float = 4.5
     """Threshold below which non-insulin-dependent glucose flux F01_c scales
@@ -148,11 +165,11 @@ def get_population_parameter_table() -> Dict[str, HovorkaPopulationParameter]:
     available), unit, citation, and a ``sampled`` flag.
 
     Notes on units used here (model-internal, body-weight normalised):
-        - Volumes of distribution VG, VI in L/kg.
-        - First-order rate constants in 1/min.
         - Insulin sensitivities S_IT, S_ID, S_IE in (mU * L / min)^-1.
         - Endogenous fluxes F01, EGP0 in mmol/(kg*min).
-        - Time-to-max TmaxG in min.
+
+    Volumes ``VG``, ``VI``, rates ``ka1``--``ka3``, ``ke``, ``k12``, and gut
+    ``TmaxG`` are fixed in ``HovorkaConstants`` (not part of this table).
 
     The Hovorka simulator core works entirely in per-kg state and
     inputs (``Q1, Q2`` in mmol/kg, ``S1, S2`` in mU/kg, insulin input
@@ -163,30 +180,6 @@ def get_population_parameter_table() -> Dict[str, HovorkaPopulationParameter]:
     quantities consumed by the ODE.
     """
     table: Dict[str, HovorkaPopulationParameter] = {
-        # Distribution volumes (Hovorka 2004 Table 2)
-        "VG_L_per_kg": HovorkaPopulationParameter(
-            name="VG_L_per_kg", mean=0.16, std=0.02,
-            unit="L/kg", source="Hovorka 2004 Tab 2", sampled=True,
-        ),
-        "VI_L_per_kg": HovorkaPopulationParameter(
-            name="VI_L_per_kg", mean=0.12, std=0.012,
-            unit="L/kg", source="Hovorka 2004 Tab 2", sampled=True,
-        ),
-
-        # Insulin-action deactivation rates
-        "ka1_per_min": HovorkaPopulationParameter(
-            name="ka1_per_min", mean=0.006, std=0.0023,
-            unit="1/min", source="Hovorka 2004 Tab 2", sampled=True,
-        ),
-        "ka2_per_min": HovorkaPopulationParameter(
-            name="ka2_per_min", mean=0.06, std=0.012,
-            unit="1/min", source="Hovorka 2004 Tab 2", sampled=True,
-        ),
-        "ka3_per_min": HovorkaPopulationParameter(
-            name="ka3_per_min", mean=0.03, std=0.011,
-            unit="1/min", source="Hovorka 2004 Tab 2", sampled=True,
-        ),
-
         # Insulin sensitivities (used to derive kb1, kb2, kb3)
         "SIT": HovorkaPopulationParameter(
             name="SIT", mean=51.2e-4, std=32.09e-4,
@@ -201,16 +194,6 @@ def get_population_parameter_table() -> Dict[str, HovorkaPopulationParameter]:
             unit="(mU*L/min)^-1", source="Hovorka 2004 Tab 2", sampled=True,
         ),
 
-        # Plasma insulin elimination + glucose intercompartment transfer
-        "ke_per_min": HovorkaPopulationParameter(
-            name="ke_per_min", mean=0.138, std=0.036,
-            unit="1/min", source="Hovorka 2004 Tab 2", sampled=True,
-        ),
-        "k12_per_min": HovorkaPopulationParameter(
-            name="k12_per_min", mean=0.066, std=0.023,
-            unit="1/min", source="Hovorka 2004 Tab 2", sampled=True,
-        ),
-
         # Endogenous fluxes (Hovorka 2004 Table 2; per-kg)
         "F01_mmol_per_kg_min": HovorkaPopulationParameter(
             name="F01_mmol_per_kg_min", mean=0.0097, std=0.0022,
@@ -219,17 +202,6 @@ def get_population_parameter_table() -> Dict[str, HovorkaPopulationParameter]:
         "EGP0_mmol_per_kg_min": HovorkaPopulationParameter(
             name="EGP0_mmol_per_kg_min", mean=0.0161, std=0.0039,
             unit="mmol/(kg*min)", source="Hovorka 2004 Tab 2", sampled=True,
-        ),
-
-        # Gut absorption time-to-max. Hovorka 2004 / Wilinska 2010 do
-        # not publish a clean per-patient SD, so we use a deliberately
-        # widened uniform engineering range [20, 80] min.
-        # See docs/model_audit.md section 5b for rationale.
-        "TmaxG_min": HovorkaPopulationParameter(
-            name="TmaxG_min", mean=40.0, std=None,
-            unit="min", source="Hovorka 2004 (mean) + project-level engineering range",
-            sampled=True,
-            lower=20.0, upper=80.0, sampling_mode="uniform",
         ),
     }
     return table
@@ -298,19 +270,19 @@ def _build_patient_from_means(
 ) -> HovorkaPatientParams:
     """Assemble a ``HovorkaPatientParams`` from a parameter map.
 
-    Reads per-kg means straight off the population table, derives
+    Reads sampled-table means plus fixed ``HovorkaConstants``, derives
     ``kb1/kb2/kb3`` from the sensitivities, and copies the constants in.
     """
-    ka1 = table["ka1_per_min"].mean
-    ka2 = table["ka2_per_min"].mean
-    ka3 = table["ka3_per_min"].mean
+    ka1 = constants.ka1_per_min
+    ka2 = constants.ka2_per_min
+    ka3 = constants.ka3_per_min
     SIT = table["SIT"].mean
     SID = table["SID"].mean
     SIE = table["SIE"].mean
 
     return HovorkaPatientParams(
-        VG=table["VG_L_per_kg"].mean,
-        VI=table["VI_L_per_kg"].mean,
+        VG=constants.VG_L_per_kg,
+        VI=constants.VI_L_per_kg,
         ka1=ka1,
         ka2=ka2,
         ka3=ka3,
@@ -318,11 +290,11 @@ def _build_patient_from_means(
         kb1=ka1 * SIT,
         kb2=ka2 * SID,
         kb3=ka3 * SIE,
-        ke=table["ke_per_min"].mean,
-        k12=table["k12_per_min"].mean,
+        ke=constants.ke_per_min,
+        k12=constants.k12_per_min,
         F01=table["F01_mmol_per_kg_min"].mean,
         EGP0=table["EGP0_mmol_per_kg_min"].mean,
-        TmaxG=table["TmaxG_min"].mean,
+        TmaxG=constants.TmaxG_min,
         TmaxI=constants.TmaxI_min,
         AG=constants.AG,
         constants=constants,
@@ -361,7 +333,8 @@ def sample_virtual_patient(
       positive.
     - ``sampling_mode="uniform"`` -> draw from ``Uniform(lower, upper)``.
 
-    Constants (e.g. ``TmaxI``) are *never* drawn.
+    Constants (volumes, ``ka*``, ``ke``, ``k12``, ``TmaxI``, ``TmaxG_min``, …)
+    are *never* drawn.
 
     The sampler uses ``numpy.random.default_rng(seed)`` so calls with
     the same ``seed`` are bit-for-bit reproducible.

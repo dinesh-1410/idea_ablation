@@ -7,13 +7,9 @@ conventional reference adult) is used for insulin-rate conversions and
 to keep clinical-side traces / info consistent with per-kg internals.
 
 The action is interpreted as a *basal multiplier* in [0, 1.5] applied
-to the project-level conservative nominal basal (U/h). **True** simulator
-plasma glucose passes through :class:`src.envs.cgm_sensor.ObservationLayer`
-(default: identity) before building the policy observation (normalised
-glucose, insulin, time embedding). CGM/noise modelling is intentionally
-deferred to future work. Safety limits and reward use **true** simulator
-glucose; only the policy-facing observation uses the layer output
-(identical for now). The reward is a clinically-motivated
+to the project-level conservative nominal basal (U/h). Observations
+are normalised glucose (mg/dL), normalised last basal (U/h), and a
+sin/cos encoding of time of day. The reward is a clinically-motivated
 placeholder; it is intentionally modular and can be swapped out from
 outside the env (``reward_fn`` constructor argument) without touching
 the env body.
@@ -40,8 +36,6 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from src.envs.cgm_sensor import IdentityObservationLayer, ObservationLayer
-
 try:
     import gymnasium as gym
     from gymnasium import spaces
@@ -58,6 +52,7 @@ from src.envs.hovorka_model import (
     plasma_insulin_mu_per_l_from_state,
     simulate_step,
 )
+from src.envs.cgm_sensor import IdentityObservationLayer, ObservationLayer
 from src.envs.meals import MealEvent, MealSchedule
 from src.envs.parameters import HovorkaPatientParams, get_nominal_patient_params
 from src.envs.patient_profiles import (
@@ -236,11 +231,6 @@ class HovorkaGymEnv(gym.Env):
         Episode length cap; defaults to 288 (24 h at 5 min).
     initial_glucose_mgdl
         Fasting glucose used to build the initial state.
-    observation_layer
-        Maps true simulator glucose → policy-observed glucose. Defaults to
-        :class:`IdentityObservationLayer`. CGM/noise modelling is intentionally
-        deferred to future work; inject a non-identity subclass when ready.
-        May be overridden per episode via ``reset(..., options=)``.
     reward_fn / reward_config
         Modular reward injection. Defaults to
         :func:`default_reward_fn` with :class:`RewardConfig`.
@@ -249,6 +239,10 @@ class HovorkaGymEnv(gym.Env):
     debug_solver
         If True, ``simulate_step`` raises on solver failure instead of
         flagging the step.
+    observation_layer
+        Maps true simulator glucose (mg/dL) to the value shown to the
+        policy and recorded as ``observed_glucose_mgdl`` in ``info``.
+        Defaults to :class:`~src.envs.cgm_sensor.IdentityObservationLayer`.
     """
 
     metadata = {"render_modes": []}
@@ -263,11 +257,11 @@ class HovorkaGymEnv(gym.Env):
         dt_min: float = DEFAULT_DT_MIN,
         max_episode_steps: int = DEFAULT_MAX_EPISODE_STEPS,
         initial_glucose_mgdl: float = DEFAULT_FASTING_GLUCOSE_MGDL,
-        observation_layer: Optional[ObservationLayer] = None,
         reward_fn: Optional[RewardFn] = None,
         reward_config: Optional[RewardConfig] = None,
         solver_config: Optional[SolverConfig] = None,
         debug_solver: bool = False,
+        observation_layer: Optional[ObservationLayer] = None,
     ) -> None:
         super().__init__()
         if not np.isfinite(body_weight_kg) or body_weight_kg <= 0.0:
@@ -287,12 +281,11 @@ class HovorkaGymEnv(gym.Env):
         self._debug_solver = bool(debug_solver)
         self._reward_fn = reward_fn if reward_fn is not None else default_reward_fn
         self._reward_config = reward_config if reward_config is not None else RewardConfig()
-        self._default_observation_layer: ObservationLayer = (
+        self._observation_layer: ObservationLayer = (
             observation_layer
             if observation_layer is not None
             else IdentityObservationLayer()
         )
-        self._observation_layer: ObservationLayer = self._default_observation_layer
 
         if conservative_basal_u_per_h is None:
             basal, source = load_conservative_basal_u_per_h(
@@ -366,17 +359,6 @@ class HovorkaGymEnv(gym.Env):
             self._np_random = np.random.default_rng()
 
         opts = options or {}
-        layer_opt = opts.get("observation_layer")
-        if layer_opt is not None and not isinstance(layer_opt, ObservationLayer):
-            raise TypeError(
-                "options['observation_layer'] must be an ObservationLayer instance "
-                f"or None, got {type(layer_opt)!r}"
-            )
-        self._observation_layer = (
-            layer_opt if isinstance(layer_opt, ObservationLayer) else self._default_observation_layer
-        )
-        self._observation_layer.reset(seed=seed)
-
         patient_params = opts.get("patient_params", self._default_patient_params)
         meal_schedule = opts.get("meal_schedule", self._default_meal_schedule)
         initial_glucose_mgdl = float(opts.get("initial_glucose_mgdl", self._initial_glucose_mgdl))
@@ -386,6 +368,7 @@ class HovorkaGymEnv(gym.Env):
         self._t_min = 0.0
         self._step_idx = 0
         self._last_insulin_u_per_h = self._conservative_basal_u_per_h
+        self._observation_layer.reset(seed=seed)
 
         # Initialise fasting at the project basal so the starting state is
         # close to a steady-state for the basal-only case (avoids spurious
@@ -398,18 +381,18 @@ class HovorkaGymEnv(gym.Env):
         )
 
         self._trace = HovorkaTrace()
-        true_glucose_mgdl = self._current_glucose_mgdl()
+        glucose_mgdl = self._current_glucose_mgdl()
         observed_glucose_mgdl = self._observation_layer.observe_glucose_mgdl(
-            true_glucose_mgdl, t_min=self._t_min
+            glucose_mgdl, t_min=self._t_min
         )
         self._append_trace(
-            glucose_mgdl=true_glucose_mgdl,
+            glucose_mgdl=glucose_mgdl,
             insulin_u_per_h=self._last_insulin_u_per_h,
             latest_meal_dg_mmol_per_kg=self._latest_meal_dg_mmol_per_kg(self._t_min),
         )
 
         info = {
-            "glucose_mgdl": true_glucose_mgdl,
+            "glucose_mgdl": glucose_mgdl,
             "observed_glucose_mgdl": observed_glucose_mgdl,
             "insulin_u_per_h": self._last_insulin_u_per_h,
             "latest_meal_dg_mmol_per_kg": self._latest_meal_dg_mmol_per_kg(self._t_min),
@@ -420,9 +403,10 @@ class HovorkaGymEnv(gym.Env):
             "conservative_basal_u_per_h": self._conservative_basal_u_per_h,
             "body_weight_kg": self._body_weight_kg,
         }
-        return self._build_observation(
-            observed_glucose_mgdl, self._last_insulin_u_per_h
-        ), info
+        return (
+            self._build_observation(observed_glucose_mgdl, self._last_insulin_u_per_h),
+            info,
+        )
 
     def step(
         self, action: np.ndarray
@@ -483,14 +467,14 @@ class HovorkaGymEnv(gym.Env):
         self._step_idx += 1
         self._last_insulin_u_per_h = insulin_u_per_h
 
-        true_glucose_mgdl = self._current_glucose_mgdl()
+        glucose_mgdl = self._current_glucose_mgdl()
         observed_glucose_mgdl = self._observation_layer.observe_glucose_mgdl(
-            true_glucose_mgdl, t_min=self._t_min
+            glucose_mgdl, t_min=self._t_min
         )
 
         flags = assess_step(
             new_state=new_state,
-            glucose_mgdl=true_glucose_mgdl,
+            glucose_mgdl=glucose_mgdl,
             solver_success=result.success,
             insulin_u_per_h=insulin_u_per_h,
             meal_carbs_g=(
@@ -499,22 +483,20 @@ class HovorkaGymEnv(gym.Env):
             ),
         )
 
-        reward = self._reward_fn(
-            true_glucose_mgdl, insulin_u_per_h, flags, self._reward_config
-        )
+        reward = self._reward_fn(glucose_mgdl, insulin_u_per_h, flags, self._reward_config)
 
         terminated = bool(flags.terminate)
         truncated = (not terminated) and (self._step_idx >= self._max_episode_steps)
 
         latest_meal_dg_mmol_per_kg = self._latest_meal_dg_mmol_per_kg(self._t_min)
         self._append_trace(
-            glucose_mgdl=true_glucose_mgdl,
+            glucose_mgdl=glucose_mgdl,
             insulin_u_per_h=insulin_u_per_h,
             latest_meal_dg_mmol_per_kg=latest_meal_dg_mmol_per_kg,
         )
 
         info: Dict[str, Any] = {
-            "glucose_mgdl": true_glucose_mgdl,
+            "glucose_mgdl": glucose_mgdl,
             "observed_glucose_mgdl": observed_glucose_mgdl,
             "insulin_u_per_h": insulin_u_per_h,
             "latest_meal_dg_mmol_per_kg": latest_meal_dg_mmol_per_kg,
@@ -536,7 +518,6 @@ class HovorkaGymEnv(gym.Env):
     # ---- helpers -----------------------------------------------------------
 
     def _current_glucose_mgdl(self) -> float:
-        """True simulator plasma glucose (Q1/VG), mg/dL."""
         g_mmol_l = glucose_mmol_l_from_state(self._state, self._patient_params)
         if not np.isfinite(g_mmol_l):
             return float("nan")
@@ -550,21 +531,37 @@ class HovorkaGymEnv(gym.Env):
             return 0.0
         return float(event.DG_mmol_per_kg)
 
-    # Policy observation uses glucose_after_observation_layer (identity).
-    # For recurrent SAC, consider FrameStack or an RNN; do not change
-    # observation_space without updating tests.
+    # ------------------------------------------------------------------
+    # TODO (provisional observation -- see docs/model_audit.md section 8a).
+    #
+    # The current observation vector is the bare minimum needed for env
+    # debugging and non-recurrent baselines (rule-based, PID):
+    #
+    #     [glucose_norm, insulin_norm, time_sin, time_cos]   (4-d)
+    #
+    # The project plan calls for a recurrent SAC controller that needs
+    # *recent CGM and insulin history* visible to the policy. Before SAC
+    # training, replace this with one of:
+    #
+    #   (a) a gymnasium frame-stack wrapper that stacks the last K
+    #       observations on top of the current 4-d vector (simplest), or
+    #   (b) an explicit recurrent (LSTM / GRU) policy that consumes the
+    #       4-d obs and maintains its own hidden state.
+    #
+    # Do NOT change the observation_space here until that decision is
+    # made: the current shape is already vector-env compatible and is
+    # what the existing tests assume.
+    # ------------------------------------------------------------------
     def _build_observation(
         self,
-        glucose_for_observation_mgdl: float,
+        glucose_mgdl_observed: float,
         insulin_u_per_h: float,
     ) -> np.ndarray:
-        # ``glucose_for_observation_mgdl`` is the output of
-        # ``ObservationLayer.observe_glucose_mgdl`` (true glucose for now).
         # Clamp glucose to a sensible numerical range so observation stays
         # finite even on near-catastrophic values.
         g_clipped = np.clip(
-            glucose_for_observation_mgdl
-            if np.isfinite(glucose_for_observation_mgdl)
+            glucose_mgdl_observed
+            if np.isfinite(glucose_mgdl_observed)
             else CATASTROPHIC_LOW_MGDL,
             CATASTROPHIC_LOW_MGDL * 0.5,
             CATASTROPHIC_HIGH_MGDL * 1.5,

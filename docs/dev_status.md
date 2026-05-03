@@ -47,6 +47,15 @@ Implemented end-to-end and verified by `pytest`:
   `SeedSequence.spawn` seeding, ready for 16-vCPU parallelism.
 - Three runnable scripts that produce artifacts.
 - Full equation documentation in `docs/hovorka_equations.md`.
+- **Reproducible dataset generation** (`src/data/generate_datasets.py`,
+  `src/data/loaders.py`, `scripts/generate_datasets.py`):
+  lognormal-sampled virtual patients (5 sampleable rows: `SIT`, `SID`,
+  `SIE`, `F01`, `EGP0`; rest are `HovorkaConstants`), randomized 24h
+  meal-day schedules on the 5-min grid, deterministic patient-day pair
+  orders, plus `generation_config.json` and a SHA256
+  `generation_manifest.json`. Default sizes: train 200 / 500 / 100000,
+  val 50 / 50 / 2500, test 50 / 100 / 5000. Future training MUST iterate
+  `load_patient_day_pairs("train")` in order rather than sampling live.
 
 NOT started yet (out of scope for this stage):
 

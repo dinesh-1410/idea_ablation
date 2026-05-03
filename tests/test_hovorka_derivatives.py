@@ -104,22 +104,41 @@ def test_tmaxi_is_constant_not_in_population_table():
     assert constants.TmaxI_min == 55.0
 
 
-def test_tmaxg_uses_uniform_sampling_with_bounds():
-    """TmaxG should sample uniformly on [20, 80] min."""
+def test_tmaxg_is_constant_not_in_population_table():
+    """TmaxG must live in HovorkaConstants and never be sampled."""
     table = get_population_parameter_table()
-    p = table["TmaxG_min"]
-    assert p.sampled is True
-    assert p.sampling_mode == "uniform"
-    assert p.lower == 20.0
-    assert p.upper == 80.0
+    assert "TmaxG_min" not in table
+    constants = HovorkaConstants()
+    assert constants.TmaxG_min == 40.0
 
 
 @pytest.mark.parametrize("seed", [0, 1, 42, 100])
-def test_sample_virtual_patient_tmaxg_within_uniform_bounds(seed: int):
+def test_sample_virtual_patient_fixed_blocks_match_constants(seed: int):
+    c = HovorkaConstants()
     p = sample_virtual_patient(seed=seed)
-    assert 20.0 <= p.TmaxG <= 80.0
-    # TmaxI must remain at the constant value regardless of seed.
-    assert p.TmaxI == HovorkaConstants().TmaxI_min
+    assert p.VG == c.VG_L_per_kg == 0.16
+    assert p.VI == c.VI_L_per_kg == 0.12
+    assert p.ka1 == c.ka1_per_min == 0.006
+    assert p.ka2 == c.ka2_per_min == 0.06
+    assert p.ka3 == c.ka3_per_min == 0.03
+    assert p.ke == c.ke_per_min == 0.138
+    assert p.k12 == c.k12_per_min == 0.066
+    assert p.TmaxG == c.TmaxG_min == 40.0
+    assert p.TmaxI == c.TmaxI_min
+
+
+def test_volume_and_rate_constants_not_in_population_table():
+    table = get_population_parameter_table()
+    for key in (
+        "VG_L_per_kg",
+        "VI_L_per_kg",
+        "ka1_per_min",
+        "ka2_per_min",
+        "ka3_per_min",
+        "ke_per_min",
+        "k12_per_min",
+    ):
+        assert key not in table
 
 
 def test_sample_virtual_patient_is_reproducible():
@@ -140,6 +159,6 @@ def test_sample_virtual_patient_different_seeds_differ():
     # uniform sampling the probability of all matching is ~0.
     differ = any(
         getattr(a, f) != getattr(b, f)
-        for f in ("VG", "VI", "ka1", "ka2", "ka3", "ke", "k12", "F01", "EGP0", "TmaxG")
+        for f in ("kb1", "kb2", "kb3", "F01", "EGP0")
     )
     assert differ

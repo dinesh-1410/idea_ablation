@@ -81,6 +81,10 @@ artifacts/*
 artifacts/plots/*
 !artifacts/plots/.gitkeep
 
+# Reproducibly generated datasets (keep folder, ignore contents)
+data/generated/*
+!data/generated/.gitkeep
+
 # TensorBoard
 runs/
 
