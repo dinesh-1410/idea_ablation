@@ -81,9 +81,17 @@ artifacts/*
 artifacts/plots/*
 !artifacts/plots/.gitkeep
 
-# Reproducibly generated datasets (keep folder, ignore contents)
-data/generated/*
-!data/generated/.gitkeep
+# Reproducibly generated datasets
+# Commit small JSON dataset definitions
+!data/generated/
+!data/generated/**/*.json
+
+# Ignore large generated binary/data files
+data/generated/**/*.pkl
+data/generated/**/*.pt
+data/generated/**/*.npy
+data/generated/**/*.npz
+data/generated/**/*.csv
 
 # TensorBoard
 runs/
