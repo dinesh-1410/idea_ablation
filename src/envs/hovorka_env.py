@@ -66,6 +66,13 @@ from src.envs.safety import (
     assess_step,
     sanitize_state,
 )
+from src.safety.iob import (
+    HUMALOG_DIA_MIN,
+    InsulinEvent,
+    compute_total_iob,
+    prune_expired_events,
+    update_iob_events_from_basal,
+)
 from src.utils.units import mmol_l_to_mgdl, u_per_h_to_mu_per_min
 
 logger = logging.getLogger(__name__)
@@ -142,6 +149,43 @@ RewardFn = Callable[[float, float, SafetyFlags, RewardConfig], float]
 # Basal loader
 # ---------------------------------------------------------------------------
 
+DEFAULT_FALLBACK_EQUILIBRIUM_BASAL_U_PER_H: float = 0.384
+"""Fallback equilibrium basal (U/h) for a 70 kg adult, used only when
+``artifacts/nominal_basal.json`` is missing or unreadable. Sourced from
+the calibrated value recorded in :doc:`/docs/dev_status.md`
+(equilibrium_basal_u_per_kg_h ≈ 5.49e-3 → 0.3843 U/h at 70 kg)."""
+
+
+def _load_basal_field_u_per_h(
+    json_path: str,
+    body_weight_kg: float,
+    field_name: str,
+    fallback_u_per_h: float,
+) -> Tuple[float, str]:
+    """Shared implementation of the per-kg basal-field JSON loaders."""
+    p = Path(json_path)
+    if not p.is_file():
+        logger.warning(
+            "Nominal-basal artifact not found at %s; falling back to %.3f U/h. "
+            "Run scripts/calibrate_nominal_basal.py to generate it.",
+            json_path, fallback_u_per_h,
+        )
+        return float(fallback_u_per_h), "fallback"
+    try:
+        data = json.loads(p.read_text())
+        v_per_kg = float(data[field_name])
+        if not np.isfinite(v_per_kg) or v_per_kg < 0:
+            raise ValueError(f"non-finite or negative per-kg basal: {v_per_kg}")
+        v = v_per_kg * float(body_weight_kg)
+        return v, "json"
+    except (KeyError, ValueError, json.JSONDecodeError) as exc:
+        logger.warning(
+            "Invalid nominal-basal JSON at %s (%s); falling back to %.3f U/h.",
+            json_path, exc, fallback_u_per_h,
+        )
+        return float(fallback_u_per_h), "fallback"
+
+
 def load_conservative_basal_u_per_h(
     json_path: str = DEFAULT_BASAL_JSON_PATH,
     body_weight_kg: float = DEFAULT_BODY_WEIGHT_KG,
@@ -156,27 +200,37 @@ def load_conservative_basal_u_per_h(
     Returns ``(value_u_per_h, source)`` where ``source`` is either
     ``"json"`` or ``"fallback"``.
     """
-    p = Path(json_path)
-    if not p.is_file():
-        logger.warning(
-            "Nominal-basal artifact not found at %s; falling back to %.3f U/h. "
-            "Run scripts/calibrate_nominal_basal.py to generate it.",
-            json_path, fallback_u_per_h,
-        )
-        return float(fallback_u_per_h), "fallback"
-    try:
-        data = json.loads(p.read_text())
-        v_per_kg = float(data["conservative_basal_u_per_kg_h"])
-        if not np.isfinite(v_per_kg) or v_per_kg < 0:
-            raise ValueError(f"non-finite or negative per-kg basal: {v_per_kg}")
-        v = v_per_kg * float(body_weight_kg)
-        return v, "json"
-    except (KeyError, ValueError, json.JSONDecodeError) as exc:
-        logger.warning(
-            "Invalid nominal-basal JSON at %s (%s); falling back to %.3f U/h.",
-            json_path, exc, fallback_u_per_h,
-        )
-        return float(fallback_u_per_h), "fallback"
+    return _load_basal_field_u_per_h(
+        json_path,
+        body_weight_kg,
+        "conservative_basal_u_per_kg_h",
+        fallback_u_per_h,
+    )
+
+
+def load_equilibrium_basal_u_per_h(
+    json_path: str = DEFAULT_BASAL_JSON_PATH,
+    body_weight_kg: float = DEFAULT_BODY_WEIGHT_KG,
+    fallback_u_per_h: float = DEFAULT_FALLBACK_EQUILIBRIUM_BASAL_U_PER_H,
+) -> Tuple[float, str]:
+    """Load the simulator's drift-free fasting equilibrium basal (U/h).
+
+    Reads the per-kg field ``equilibrium_basal_u_per_kg_h`` from the
+    calibration JSON and multiplies by ``body_weight_kg`` to recover a
+    clinical pump rate (U/h). This is the *single source of truth* for
+    the OpenAPS-style "scheduled basal" reference used by the IOB
+    calculator and the safety shield -- it must not be duplicated as an
+    independent constant elsewhere.
+
+    Returns ``(value_u_per_h, source)`` where ``source`` is either
+    ``"json"`` or ``"fallback"``.
+    """
+    return _load_basal_field_u_per_h(
+        json_path,
+        body_weight_kg,
+        "equilibrium_basal_u_per_kg_h",
+        fallback_u_per_h,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -273,6 +327,7 @@ class HovorkaGymEnv(gym.Env):
         solver_config: Optional[SolverConfig] = None,
         debug_solver: bool = False,
         observation_layer: Optional[ObservationLayer] = None,
+        safety_shield: Optional[Any] = None,
     ) -> None:
         super().__init__()
         if not np.isfinite(body_weight_kg) or body_weight_kg <= 0.0:
@@ -309,6 +364,17 @@ class HovorkaGymEnv(gym.Env):
         self._basal_source = source
         self._basal_json_path = basal_json_path
 
+        # Equilibrium (drift-free fasting) basal -- the OpenAPS-style
+        # "scheduled basal" reference used by the IOB calculator and the
+        # safety shield. Loaded from the same artefact as the
+        # conservative basal so we don't duplicate the source of truth.
+        equilibrium, eq_source = load_equilibrium_basal_u_per_h(
+            basal_json_path,
+            body_weight_kg=self._body_weight_kg,
+        )
+        self._equilibrium_basal_u_per_h = equilibrium
+        self._equilibrium_basal_source = eq_source
+
         self.action_space = spaces.Box(
             low=np.array([0.0], dtype=np.float32),
             high=np.array([1.5], dtype=np.float32),
@@ -332,6 +398,13 @@ class HovorkaGymEnv(gym.Env):
         self._trace: HovorkaTrace = HovorkaTrace()
         self._np_random: np.random.Generator = np.random.default_rng()
 
+        # OpenAPS-style IOB event log; populated incrementally by step().
+        # Stored in absolute episode time so the bookkeeping is robust
+        # to a non-zero start time and to event pruning.
+        self._iob_events: List[InsulinEvent] = []
+        self._safety_shield: Optional[Any] = safety_shield
+        self._last_shield_decision: Optional[Dict[str, Any]] = None
+
     # ---- properties --------------------------------------------------------
 
     @property
@@ -344,6 +417,22 @@ class HovorkaGymEnv(gym.Env):
         return self._conservative_basal_u_per_h / self._body_weight_kg
 
     @property
+    def equilibrium_basal_u_per_h(self) -> float:
+        """Drift-free fasting equilibrium basal (U/h).
+
+        This is the OpenAPS-style scheduled-basal reference used by the
+        IOB calculator (:mod:`src.safety.iob`). Sourced from the same
+        artefact as the conservative basal; *not* duplicated as a new
+        constant.
+        """
+        return self._equilibrium_basal_u_per_h
+
+    @property
+    def equilibrium_basal_u_per_kg_h(self) -> float:
+        """Per-kg view of the equilibrium basal (U/(kg*h))."""
+        return self._equilibrium_basal_u_per_h / self._body_weight_kg
+
+    @property
     def body_weight_kg(self) -> float:
         return self._body_weight_kg
 
@@ -352,8 +441,54 @@ class HovorkaGymEnv(gym.Env):
         return self._basal_source
 
     @property
+    def equilibrium_basal_source(self) -> str:
+        return self._equilibrium_basal_source
+
+    @property
     def patient_params(self) -> HovorkaPatientParams:
         return self._patient_params
+
+    @property
+    def iob_events(self) -> List[InsulinEvent]:
+        """Read-only-by-convention copy of the active IOB event log."""
+        return list(self._iob_events)
+
+    def current_iob_summary(self) -> Dict[str, float]:
+        """Return :func:`src.safety.iob.compute_total_iob` at the current time."""
+        return compute_total_iob(self._iob_events, self._t_min)
+
+    def set_safety_shield(self, shield: Optional[Any]) -> None:
+        """Attach (or detach with ``None``) an :class:`IOBSafetyShield`.
+
+        When set, :meth:`step` calls ``shield.clip_basal(...)`` on every
+        candidate insulin command before integrating the ODE. The
+        clipped basal is what actually gets delivered.
+        """
+        self._safety_shield = shield
+
+    def add_insulin_event(
+        self,
+        units: float,
+        kind: str = "bolus",
+        time_min: Optional[float] = None,
+    ) -> None:
+        """Inject a bolus / correction / meal-bolus event into the IOB log.
+
+        Boluses are *not* delivered to the simulator pump by this
+        method (the env action remains a basal multiplier); this
+        bookkeeping hook is exposed so an outer controller stack can
+        register clinically separate insulin doses for IOB accounting.
+        """
+        if not np.isfinite(units):
+            raise ValueError(f"units must be finite, got {units!r}")
+        ts = self._t_min if time_min is None else float(time_min)
+        self._iob_events.append(
+            InsulinEvent(
+                time_min=float(ts),
+                insulin_units=float(units),
+                kind=str(kind),
+            )
+        )
 
     # ---- core API ----------------------------------------------------------
 
@@ -380,6 +515,10 @@ class HovorkaGymEnv(gym.Env):
         self._step_idx = 0
         self._last_insulin_u_per_h = self._conservative_basal_u_per_h
         self._observation_layer.reset(seed=seed)
+        self._iob_events = []
+        self._last_shield_decision = None
+        if self._safety_shield is not None and hasattr(self._safety_shield, "reset"):
+            self._safety_shield.reset()
 
         # Initialise fasting at the project basal so the starting state is
         # close to a steady-state for the basal-only case (avoids spurious
@@ -412,7 +551,10 @@ class HovorkaGymEnv(gym.Env):
             "state_raw": self._state.copy(),
             "basal_source": self._basal_source,
             "conservative_basal_u_per_h": self._conservative_basal_u_per_h,
+            "equilibrium_basal_u_per_h": self._equilibrium_basal_u_per_h,
+            "equilibrium_basal_source": self._equilibrium_basal_source,
             "body_weight_kg": self._body_weight_kg,
+            "iob": self.current_iob_summary(),
         }
         return (
             self._build_observation(observed_glucose_mgdl, self._last_insulin_u_per_h),
@@ -428,8 +570,26 @@ class HovorkaGymEnv(gym.Env):
                 f"Action must have shape (1,), got {action_arr.shape}"
             )
         action_clipped = float(np.clip(action_arr[0], 0.0, 1.5))
-        insulin_u_per_h = self._conservative_basal_u_per_h * action_clipped
-        insulin_u_per_h = max(insulin_u_per_h, 0.0)
+        candidate_u_per_h = max(
+            self._conservative_basal_u_per_h * action_clipped, 0.0
+        )
+
+        # If a safety shield is attached, project IOB *before* the new
+        # basal-deviation event is committed and clip the candidate
+        # accordingly. The IOB calculator is independent of the
+        # controller and only cares about the event log + current time.
+        if self._safety_shield is not None:
+            decision = self._safety_shield.clip_basal(
+                candidate_u_per_h=candidate_u_per_h,
+                current_time_min=self._t_min,
+                dt_min=self._dt_min,
+                events=self._iob_events,
+            )
+            insulin_u_per_h = float(decision.clipped_u_per_h)
+            self._last_shield_decision = decision.to_dict()
+        else:
+            insulin_u_per_h = candidate_u_per_h
+            self._last_shield_decision = None
 
         # Build per-step input closures. Time is shifted to start at 0
         # for solve_ivp; meal lookup uses a t-offset.
@@ -474,9 +634,28 @@ class HovorkaGymEnv(gym.Env):
             new_state = sanitize_state(new_state, raise_on_failure=False)
 
         self._state = new_state
+        # Record the basal-deviation event for the just-completed
+        # window *before* advancing the clock so its timestamp matches
+        # the start of the window. Negative deviations are kept; exact
+        # zero deviations are skipped.
+        basal_event = update_iob_events_from_basal(
+            actual_basal_u_per_hr=insulin_u_per_h,
+            current_time_min=self._t_min,
+            dt_min=self._dt_min,
+            scheduled_basal_ref_u_per_hr=self._equilibrium_basal_u_per_h,
+        )
+        if basal_event is not None:
+            self._iob_events.append(basal_event)
         self._t_min += self._dt_min
         self._step_idx += 1
         self._last_insulin_u_per_h = insulin_u_per_h
+        # Prune events that are now older than DIA so the log never
+        # grows unboundedly across long episodes.
+        self._iob_events = prune_expired_events(
+            self._iob_events,
+            current_time_min=self._t_min,
+            dia_min=HUMALOG_DIA_MIN,
+        )
 
         glucose_mgdl = self._current_glucose_mgdl()
         observed_glucose_mgdl = self._observation_layer.observe_glucose_mgdl(
@@ -517,6 +696,8 @@ class HovorkaGymEnv(gym.Env):
             "safety_flags": flags.to_dict(),
             "state_raw": new_state.copy(),
             "t_min": self._t_min,
+            "iob": self.current_iob_summary(),
+            "shield_decision": self._last_shield_decision,
         }
 
         obs = self._build_observation(observed_glucose_mgdl, insulin_u_per_h)
