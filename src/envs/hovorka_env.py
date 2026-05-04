@@ -230,7 +230,18 @@ class HovorkaGymEnv(gym.Env):
     max_episode_steps
         Episode length cap; defaults to 288 (24 h at 5 min).
     initial_glucose_mgdl
-        Fasting glucose used to build the initial state.
+        Fasting *true* plasma glucose (mg/dL) used to build the initial
+        state. Default falls back to
+        :data:`src.envs.patient_profiles.DEFAULT_FASTING_GLUCOSE_MGDL`
+        (110 mg/dL). Per-episode callers (e.g. patient-day rollouts)
+        should normally override this via
+        ``reset(options={"initial_glucose_mgdl": ...})`` using the value
+        stored on the meal-day record so the dataset, not the training
+        loop, carries day-level glucose variability. This is *true*
+        plasma glucose and is mapped into the model's mass state via
+        ``Q1 = mgdl_to_mmol_l(G) * VG`` inside
+        :func:`src.envs.patient_profiles.build_fasting_state`; it is not
+        a CGM reading.
     reward_fn / reward_config
         Modular reward injection. Defaults to
         :func:`default_reward_fn` with :class:`RewardConfig`.

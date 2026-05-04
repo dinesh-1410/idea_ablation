@@ -3,7 +3,7 @@
     {
       "n_records": 0,
       "path": "generation_config.json",
-      "sha256": "b1af9b1cb82f4c5f0ea62d51938ab9be1ac02947224f6f5fd00e3d06fabe4f66"
+      "sha256": "040e765c6051b9da80f397d0cea005c5334288c398d371040049a06a91f62e48"
     },
     {
       "n_records": 200,
@@ -13,7 +13,7 @@
     {
       "n_records": 500,
       "path": "meal_days_train.json",
-      "sha256": "706d8d3bfd41ed781840fcba43a1b34a0a4beb7a3e473d9f9cdfdb118b612655"
+      "sha256": "5ba6b4083fa8d3a024a2ad3209edd7b0aa04235688cba121ed1ad82ffd67e5d2"
     },
     {
       "n_records": 100000,
@@ -28,7 +28,7 @@
     {
       "n_records": 50,
       "path": "meal_days_val.json",
-      "sha256": "addc27b7e5c1a6889b9f2406b3b7f416995bf0537606c7bccafcfb442177187c"
+      "sha256": "fc110db2523081254e161bef875567ff620104accd0d090de8e6fe8b702e142d"
     },
     {
       "n_records": 2500,
@@ -43,7 +43,7 @@
     {
       "n_records": 100,
       "path": "meal_days_test.json",
-      "sha256": "a039fff8cae4fabd66c2dbea4a2b37b0facb564a2e7477a800a1ac0d5c59dadf"
+      "sha256": "cdb95f166f4608410d4ed3ce7d68fa6efc581d348dd5d21f91fa057676f6b10e"
     },
     {
       "n_records": 5000,
@@ -51,7 +51,7 @@
       "sha256": "0f76ac4058bb93881fe5fc6d448115efa85fb14becf49bdcf9c8e61aa5e40a19"
     }
   ],
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "validation_failures": [],
   "validation_passed": true
 }

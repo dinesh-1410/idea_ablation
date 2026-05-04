@@ -2,6 +2,7 @@
   {
     "day_id": "train_day_0000",
     "day_index": 0,
+    "initial_glucose_mgdl": 114.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -25,6 +26,7 @@
   {
     "day_id": "train_day_0001",
     "day_index": 1,
+    "initial_glucose_mgdl": 108.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -48,6 +50,7 @@
   {
     "day_id": "train_day_0002",
     "day_index": 2,
+    "initial_glucose_mgdl": 103.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -71,6 +74,7 @@
   {
     "day_id": "train_day_0003",
     "day_index": 3,
+    "initial_glucose_mgdl": 120.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -94,6 +98,7 @@
   {
     "day_id": "train_day_0004",
     "day_index": 4,
+    "initial_glucose_mgdl": 108.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -117,6 +122,7 @@
   {
     "day_id": "train_day_0005",
     "day_index": 5,
+    "initial_glucose_mgdl": 129.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -140,6 +146,7 @@
   {
     "day_id": "train_day_0006",
     "day_index": 6,
+    "initial_glucose_mgdl": 112.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -163,6 +170,7 @@
   {
     "day_id": "train_day_0007",
     "day_index": 7,
+    "initial_glucose_mgdl": 119.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -186,6 +194,7 @@
   {
     "day_id": "train_day_0008",
     "day_index": 8,
+    "initial_glucose_mgdl": 111.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -209,6 +218,7 @@
   {
     "day_id": "train_day_0009",
     "day_index": 9,
+    "initial_glucose_mgdl": 98.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -232,6 +242,7 @@
   {
     "day_id": "train_day_0010",
     "day_index": 10,
+    "initial_glucose_mgdl": 137.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -255,6 +266,7 @@
   {
     "day_id": "train_day_0011",
     "day_index": 11,
+    "initial_glucose_mgdl": 122.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -278,6 +290,7 @@
   {
     "day_id": "train_day_0012",
     "day_index": 12,
+    "initial_glucose_mgdl": 96.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -301,6 +314,7 @@
   {
     "day_id": "train_day_0013",
     "day_index": 13,
+    "initial_glucose_mgdl": 105.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -324,6 +338,7 @@
   {
     "day_id": "train_day_0014",
     "day_index": 14,
+    "initial_glucose_mgdl": 134.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -347,6 +362,7 @@
   {
     "day_id": "train_day_0015",
     "day_index": 15,
+    "initial_glucose_mgdl": 94.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -370,6 +386,7 @@
   {
     "day_id": "train_day_0016",
     "day_index": 16,
+    "initial_glucose_mgdl": 114.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -393,6 +410,7 @@
   {
     "day_id": "train_day_0017",
     "day_index": 17,
+    "initial_glucose_mgdl": 136.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -416,6 +434,7 @@
   {
     "day_id": "train_day_0018",
     "day_index": 18,
+    "initial_glucose_mgdl": 113.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -439,6 +458,7 @@
   {
     "day_id": "train_day_0019",
     "day_index": 19,
+    "initial_glucose_mgdl": 124.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -462,6 +482,7 @@
   {
     "day_id": "train_day_0020",
     "day_index": 20,
+    "initial_glucose_mgdl": 96.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -485,6 +506,7 @@
   {
     "day_id": "train_day_0021",
     "day_index": 21,
+    "initial_glucose_mgdl": 105.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -508,6 +530,7 @@
   {
     "day_id": "train_day_0022",
     "day_index": 22,
+    "initial_glucose_mgdl": 105.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -531,6 +554,7 @@
   {
     "day_id": "train_day_0023",
     "day_index": 23,
+    "initial_glucose_mgdl": 138.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -554,6 +578,7 @@
   {
     "day_id": "train_day_0024",
     "day_index": 24,
+    "initial_glucose_mgdl": 121.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -577,6 +602,7 @@
   {
     "day_id": "train_day_0025",
     "day_index": 25,
+    "initial_glucose_mgdl": 123.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -600,6 +626,7 @@
   {
     "day_id": "train_day_0026",
     "day_index": 26,
+    "initial_glucose_mgdl": 137.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -623,6 +650,7 @@
   {
     "day_id": "train_day_0027",
     "day_index": 27,
+    "initial_glucose_mgdl": 118.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -646,6 +674,7 @@
   {
     "day_id": "train_day_0028",
     "day_index": 28,
+    "initial_glucose_mgdl": 107.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -669,6 +698,7 @@
   {
     "day_id": "train_day_0029",
     "day_index": 29,
+    "initial_glucose_mgdl": 102.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -692,6 +722,7 @@
   {
     "day_id": "train_day_0030",
     "day_index": 30,
+    "initial_glucose_mgdl": 104.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -715,6 +746,7 @@
   {
     "day_id": "train_day_0031",
     "day_index": 31,
+    "initial_glucose_mgdl": 100.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -738,6 +770,7 @@
   {
     "day_id": "train_day_0032",
     "day_index": 32,
+    "initial_glucose_mgdl": 112.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -761,6 +794,7 @@
   {
     "day_id": "train_day_0033",
     "day_index": 33,
+    "initial_glucose_mgdl": 111.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -784,6 +818,7 @@
   {
     "day_id": "train_day_0034",
     "day_index": 34,
+    "initial_glucose_mgdl": 114.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -807,6 +842,7 @@
   {
     "day_id": "train_day_0035",
     "day_index": 35,
+    "initial_glucose_mgdl": 133.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -830,6 +866,7 @@
   {
     "day_id": "train_day_0036",
     "day_index": 36,
+    "initial_glucose_mgdl": 123.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -853,6 +890,7 @@
   {
     "day_id": "train_day_0037",
     "day_index": 37,
+    "initial_glucose_mgdl": 97.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -876,6 +914,7 @@
   {
     "day_id": "train_day_0038",
     "day_index": 38,
+    "initial_glucose_mgdl": 108.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -899,6 +938,7 @@
   {
     "day_id": "train_day_0039",
     "day_index": 39,
+    "initial_glucose_mgdl": 137.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -922,6 +962,7 @@
   {
     "day_id": "train_day_0040",
     "day_index": 40,
+    "initial_glucose_mgdl": 120.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -945,6 +986,7 @@
   {
     "day_id": "train_day_0041",
     "day_index": 41,
+    "initial_glucose_mgdl": 108.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -968,6 +1010,7 @@
   {
     "day_id": "train_day_0042",
     "day_index": 42,
+    "initial_glucose_mgdl": 108.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -991,6 +1034,7 @@
   {
     "day_id": "train_day_0043",
     "day_index": 43,
+    "initial_glucose_mgdl": 131.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -1014,6 +1058,7 @@
   {
     "day_id": "train_day_0044",
     "day_index": 44,
+    "initial_glucose_mgdl": 109.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -1037,6 +1082,7 @@
   {
     "day_id": "train_day_0045",
     "day_index": 45,
+    "initial_glucose_mgdl": 104.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -1060,6 +1106,7 @@
   {
     "day_id": "train_day_0046",
     "day_index": 46,
+    "initial_glucose_mgdl": 137.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -1083,6 +1130,7 @@
   {
     "day_id": "train_day_0047",
     "day_index": 47,
+    "initial_glucose_mgdl": 126.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -1106,6 +1154,7 @@
   {
     "day_id": "train_day_0048",
     "day_index": 48,
+    "initial_glucose_mgdl": 107.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -1129,6 +1178,7 @@
   {
     "day_id": "train_day_0049",
     "day_index": 49,
+    "initial_glucose_mgdl": 114.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -1152,6 +1202,7 @@
   {
     "day_id": "train_day_0050",
     "day_index": 50,
+    "initial_glucose_mgdl": 109.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -1175,6 +1226,7 @@
   {
     "day_id": "train_day_0051",
     "day_index": 51,
+    "initial_glucose_mgdl": 135.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -1198,6 +1250,7 @@
   {
     "day_id": "train_day_0052",
     "day_index": 52,
+    "initial_glucose_mgdl": 103.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -1221,6 +1274,7 @@
   {
     "day_id": "train_day_0053",
     "day_index": 53,
+    "initial_glucose_mgdl": 126.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -1244,6 +1298,7 @@
   {
     "day_id": "train_day_0054",
     "day_index": 54,
+    "initial_glucose_mgdl": 110.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -1267,6 +1322,7 @@
   {
     "day_id": "train_day_0055",
     "day_index": 55,
+    "initial_glucose_mgdl": 98.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -1290,6 +1346,7 @@
   {
     "day_id": "train_day_0056",
     "day_index": 56,
+    "initial_glucose_mgdl": 109.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -1313,6 +1370,7 @@
   {
     "day_id": "train_day_0057",
     "day_index": 57,
+    "initial_glucose_mgdl": 103.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -1336,6 +1394,7 @@
   {
     "day_id": "train_day_0058",
     "day_index": 58,
+    "initial_glucose_mgdl": 113.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -1359,6 +1418,7 @@
   {
     "day_id": "train_day_0059",
     "day_index": 59,
+    "initial_glucose_mgdl": 132.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -1382,6 +1442,7 @@
   {
     "day_id": "train_day_0060",
     "day_index": 60,
+    "initial_glucose_mgdl": 106.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -1405,6 +1466,7 @@
   {
     "day_id": "train_day_0061",
     "day_index": 61,
+    "initial_glucose_mgdl": 118.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -1428,6 +1490,7 @@
   {
     "day_id": "train_day_0062",
     "day_index": 62,
+    "initial_glucose_mgdl": 137.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -1451,6 +1514,7 @@
   {
     "day_id": "train_day_0063",
     "day_index": 63,
+    "initial_glucose_mgdl": 126.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -1474,6 +1538,7 @@
   {
     "day_id": "train_day_0064",
     "day_index": 64,
+    "initial_glucose_mgdl": 134.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -1497,6 +1562,7 @@
   {
     "day_id": "train_day_0065",
     "day_index": 65,
+    "initial_glucose_mgdl": 107.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -1520,6 +1586,7 @@
   {
     "day_id": "train_day_0066",
     "day_index": 66,
+    "initial_glucose_mgdl": 123.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -1543,6 +1610,7 @@
   {
     "day_id": "train_day_0067",
     "day_index": 67,
+    "initial_glucose_mgdl": 110.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -1566,6 +1634,7 @@
   {
     "day_id": "train_day_0068",
     "day_index": 68,
+    "initial_glucose_mgdl": 101.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -1589,6 +1658,7 @@
   {
     "day_id": "train_day_0069",
     "day_index": 69,
+    "initial_glucose_mgdl": 126.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -1612,6 +1682,7 @@
   {
     "day_id": "train_day_0070",
     "day_index": 70,
+    "initial_glucose_mgdl": 126.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -1635,6 +1706,7 @@
   {
     "day_id": "train_day_0071",
     "day_index": 71,
+    "initial_glucose_mgdl": 117.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -1658,6 +1730,7 @@
   {
     "day_id": "train_day_0072",
     "day_index": 72,
+    "initial_glucose_mgdl": 132.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -1681,6 +1754,7 @@
   {
     "day_id": "train_day_0073",
     "day_index": 73,
+    "initial_glucose_mgdl": 104.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -1704,6 +1778,7 @@
   {
     "day_id": "train_day_0074",
     "day_index": 74,
+    "initial_glucose_mgdl": 110.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -1727,6 +1802,7 @@
   {
     "day_id": "train_day_0075",
     "day_index": 75,
+    "initial_glucose_mgdl": 107.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -1750,6 +1826,7 @@
   {
     "day_id": "train_day_0076",
     "day_index": 76,
+    "initial_glucose_mgdl": 95.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -1773,6 +1850,7 @@
   {
     "day_id": "train_day_0077",
     "day_index": 77,
+    "initial_glucose_mgdl": 135.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -1796,6 +1874,7 @@
   {
     "day_id": "train_day_0078",
     "day_index": 78,
+    "initial_glucose_mgdl": 125.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -1819,6 +1898,7 @@
   {
     "day_id": "train_day_0079",
     "day_index": 79,
+    "initial_glucose_mgdl": 123.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -1842,6 +1922,7 @@
   {
     "day_id": "train_day_0080",
     "day_index": 80,
+    "initial_glucose_mgdl": 102.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -1865,6 +1946,7 @@
   {
     "day_id": "train_day_0081",
     "day_index": 81,
+    "initial_glucose_mgdl": 139.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -1888,6 +1970,7 @@
   {
     "day_id": "train_day_0082",
     "day_index": 82,
+    "initial_glucose_mgdl": 102.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -1911,6 +1994,7 @@
   {
     "day_id": "train_day_0083",
     "day_index": 83,
+    "initial_glucose_mgdl": 109.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -1934,6 +2018,7 @@
   {
     "day_id": "train_day_0084",
     "day_index": 84,
+    "initial_glucose_mgdl": 124.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -1957,6 +2042,7 @@
   {
     "day_id": "train_day_0085",
     "day_index": 85,
+    "initial_glucose_mgdl": 132.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -1980,6 +2066,7 @@
   {
     "day_id": "train_day_0086",
     "day_index": 86,
+    "initial_glucose_mgdl": 131.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -2003,6 +2090,7 @@
   {
     "day_id": "train_day_0087",
     "day_index": 87,
+    "initial_glucose_mgdl": 113.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -2026,6 +2114,7 @@
   {
     "day_id": "train_day_0088",
     "day_index": 88,
+    "initial_glucose_mgdl": 134.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -2049,6 +2138,7 @@
   {
     "day_id": "train_day_0089",
     "day_index": 89,
+    "initial_glucose_mgdl": 117.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -2072,6 +2162,7 @@
   {
     "day_id": "train_day_0090",
     "day_index": 90,
+    "initial_glucose_mgdl": 126.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -2095,6 +2186,7 @@
   {
     "day_id": "train_day_0091",
     "day_index": 91,
+    "initial_glucose_mgdl": 122.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -2118,6 +2210,7 @@
   {
     "day_id": "train_day_0092",
     "day_index": 92,
+    "initial_glucose_mgdl": 132.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -2141,6 +2234,7 @@
   {
     "day_id": "train_day_0093",
     "day_index": 93,
+    "initial_glucose_mgdl": 109.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -2164,6 +2258,7 @@
   {
     "day_id": "train_day_0094",
     "day_index": 94,
+    "initial_glucose_mgdl": 108.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -2187,6 +2282,7 @@
   {
     "day_id": "train_day_0095",
     "day_index": 95,
+    "initial_glucose_mgdl": 96.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -2210,6 +2306,7 @@
   {
     "day_id": "train_day_0096",
     "day_index": 96,
+    "initial_glucose_mgdl": 123.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -2233,6 +2330,7 @@
   {
     "day_id": "train_day_0097",
     "day_index": 97,
+    "initial_glucose_mgdl": 101.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -2256,6 +2354,7 @@
   {
     "day_id": "train_day_0098",
     "day_index": 98,
+    "initial_glucose_mgdl": 122.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -2279,6 +2378,7 @@
   {
     "day_id": "train_day_0099",
     "day_index": 99,
+    "initial_glucose_mgdl": 134.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -2302,6 +2402,7 @@
   {
     "day_id": "train_day_0100",
     "day_index": 100,
+    "initial_glucose_mgdl": 124.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -2325,6 +2426,7 @@
   {
     "day_id": "train_day_0101",
     "day_index": 101,
+    "initial_glucose_mgdl": 114.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -2348,6 +2450,7 @@
   {
     "day_id": "train_day_0102",
     "day_index": 102,
+    "initial_glucose_mgdl": 99.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -2371,6 +2474,7 @@
   {
     "day_id": "train_day_0103",
     "day_index": 103,
+    "initial_glucose_mgdl": 97.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -2394,6 +2498,7 @@
   {
     "day_id": "train_day_0104",
     "day_index": 104,
+    "initial_glucose_mgdl": 117.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -2417,6 +2522,7 @@
   {
     "day_id": "train_day_0105",
     "day_index": 105,
+    "initial_glucose_mgdl": 111.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -2440,6 +2546,7 @@
   {
     "day_id": "train_day_0106",
     "day_index": 106,
+    "initial_glucose_mgdl": 127.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -2463,6 +2570,7 @@
   {
     "day_id": "train_day_0107",
     "day_index": 107,
+    "initial_glucose_mgdl": 130.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -2486,6 +2594,7 @@
   {
     "day_id": "train_day_0108",
     "day_index": 108,
+    "initial_glucose_mgdl": 102.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -2509,6 +2618,7 @@
   {
     "day_id": "train_day_0109",
     "day_index": 109,
+    "initial_glucose_mgdl": 118.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -2532,6 +2642,7 @@
   {
     "day_id": "train_day_0110",
     "day_index": 110,
+    "initial_glucose_mgdl": 104.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -2555,6 +2666,7 @@
   {
     "day_id": "train_day_0111",
     "day_index": 111,
+    "initial_glucose_mgdl": 128.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -2578,6 +2690,7 @@
   {
     "day_id": "train_day_0112",
     "day_index": 112,
+    "initial_glucose_mgdl": 113.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -2601,6 +2714,7 @@
   {
     "day_id": "train_day_0113",
     "day_index": 113,
+    "initial_glucose_mgdl": 127.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -2624,6 +2738,7 @@
   {
     "day_id": "train_day_0114",
     "day_index": 114,
+    "initial_glucose_mgdl": 124.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -2647,6 +2762,7 @@
   {
     "day_id": "train_day_0115",
     "day_index": 115,
+    "initial_glucose_mgdl": 134.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -2670,6 +2786,7 @@
   {
     "day_id": "train_day_0116",
     "day_index": 116,
+    "initial_glucose_mgdl": 99.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -2693,6 +2810,7 @@
   {
     "day_id": "train_day_0117",
     "day_index": 117,
+    "initial_glucose_mgdl": 94.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -2716,6 +2834,7 @@
   {
     "day_id": "train_day_0118",
     "day_index": 118,
+    "initial_glucose_mgdl": 111.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -2739,6 +2858,7 @@
   {
     "day_id": "train_day_0119",
     "day_index": 119,
+    "initial_glucose_mgdl": 120.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -2762,6 +2882,7 @@
   {
     "day_id": "train_day_0120",
     "day_index": 120,
+    "initial_glucose_mgdl": 108.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -2785,6 +2906,7 @@
   {
     "day_id": "train_day_0121",
     "day_index": 121,
+    "initial_glucose_mgdl": 95.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -2808,6 +2930,7 @@
   {
     "day_id": "train_day_0122",
     "day_index": 122,
+    "initial_glucose_mgdl": 118.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -2831,6 +2954,7 @@
   {
     "day_id": "train_day_0123",
     "day_index": 123,
+    "initial_glucose_mgdl": 97.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -2854,6 +2978,7 @@
   {
     "day_id": "train_day_0124",
     "day_index": 124,
+    "initial_glucose_mgdl": 139.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -2877,6 +3002,7 @@
   {
     "day_id": "train_day_0125",
     "day_index": 125,
+    "initial_glucose_mgdl": 130.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -2900,6 +3026,7 @@
   {
     "day_id": "train_day_0126",
     "day_index": 126,
+    "initial_glucose_mgdl": 122.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -2923,6 +3050,7 @@
   {
     "day_id": "train_day_0127",
     "day_index": 127,
+    "initial_glucose_mgdl": 124.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -2946,6 +3074,7 @@
   {
     "day_id": "train_day_0128",
     "day_index": 128,
+    "initial_glucose_mgdl": 130.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -2969,6 +3098,7 @@
   {
     "day_id": "train_day_0129",
     "day_index": 129,
+    "initial_glucose_mgdl": 132.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -2992,6 +3122,7 @@
   {
     "day_id": "train_day_0130",
     "day_index": 130,
+    "initial_glucose_mgdl": 111.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -3015,6 +3146,7 @@
   {
     "day_id": "train_day_0131",
     "day_index": 131,
+    "initial_glucose_mgdl": 120.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -3038,6 +3170,7 @@
   {
     "day_id": "train_day_0132",
     "day_index": 132,
+    "initial_glucose_mgdl": 126.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -3061,6 +3194,7 @@
   {
     "day_id": "train_day_0133",
     "day_index": 133,
+    "initial_glucose_mgdl": 138.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -3084,6 +3218,7 @@
   {
     "day_id": "train_day_0134",
     "day_index": 134,
+    "initial_glucose_mgdl": 120.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -3107,6 +3242,7 @@
   {
     "day_id": "train_day_0135",
     "day_index": 135,
+    "initial_glucose_mgdl": 139.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -3130,6 +3266,7 @@
   {
     "day_id": "train_day_0136",
     "day_index": 136,
+    "initial_glucose_mgdl": 112.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -3153,6 +3290,7 @@
   {
     "day_id": "train_day_0137",
     "day_index": 137,
+    "initial_glucose_mgdl": 129.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -3176,6 +3314,7 @@
   {
     "day_id": "train_day_0138",
     "day_index": 138,
+    "initial_glucose_mgdl": 130.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -3199,6 +3338,7 @@
   {
     "day_id": "train_day_0139",
     "day_index": 139,
+    "initial_glucose_mgdl": 112.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -3222,6 +3362,7 @@
   {
     "day_id": "train_day_0140",
     "day_index": 140,
+    "initial_glucose_mgdl": 121.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -3245,6 +3386,7 @@
   {
     "day_id": "train_day_0141",
     "day_index": 141,
+    "initial_glucose_mgdl": 119.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -3268,6 +3410,7 @@
   {
     "day_id": "train_day_0142",
     "day_index": 142,
+    "initial_glucose_mgdl": 110.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -3291,6 +3434,7 @@
   {
     "day_id": "train_day_0143",
     "day_index": 143,
+    "initial_glucose_mgdl": 128.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -3314,6 +3458,7 @@
   {
     "day_id": "train_day_0144",
     "day_index": 144,
+    "initial_glucose_mgdl": 121.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -3337,6 +3482,7 @@
   {
     "day_id": "train_day_0145",
     "day_index": 145,
+    "initial_glucose_mgdl": 125.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -3360,6 +3506,7 @@
   {
     "day_id": "train_day_0146",
     "day_index": 146,
+    "initial_glucose_mgdl": 111.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -3383,6 +3530,7 @@
   {
     "day_id": "train_day_0147",
     "day_index": 147,
+    "initial_glucose_mgdl": 90.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -3406,6 +3554,7 @@
   {
     "day_id": "train_day_0148",
     "day_index": 148,
+    "initial_glucose_mgdl": 136.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -3429,6 +3578,7 @@
   {
     "day_id": "train_day_0149",
     "day_index": 149,
+    "initial_glucose_mgdl": 121.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -3452,6 +3602,7 @@
   {
     "day_id": "train_day_0150",
     "day_index": 150,
+    "initial_glucose_mgdl": 133.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -3475,6 +3626,7 @@
   {
     "day_id": "train_day_0151",
     "day_index": 151,
+    "initial_glucose_mgdl": 129.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -3498,6 +3650,7 @@
   {
     "day_id": "train_day_0152",
     "day_index": 152,
+    "initial_glucose_mgdl": 126.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -3521,6 +3674,7 @@
   {
     "day_id": "train_day_0153",
     "day_index": 153,
+    "initial_glucose_mgdl": 112.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -3544,6 +3698,7 @@
   {
     "day_id": "train_day_0154",
     "day_index": 154,
+    "initial_glucose_mgdl": 101.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -3567,6 +3722,7 @@
   {
     "day_id": "train_day_0155",
     "day_index": 155,
+    "initial_glucose_mgdl": 122.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -3590,6 +3746,7 @@
   {
     "day_id": "train_day_0156",
     "day_index": 156,
+    "initial_glucose_mgdl": 93.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -3613,6 +3770,7 @@
   {
     "day_id": "train_day_0157",
     "day_index": 157,
+    "initial_glucose_mgdl": 95.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -3636,6 +3794,7 @@
   {
     "day_id": "train_day_0158",
     "day_index": 158,
+    "initial_glucose_mgdl": 114.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -3659,6 +3818,7 @@
   {
     "day_id": "train_day_0159",
     "day_index": 159,
+    "initial_glucose_mgdl": 99.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -3682,6 +3842,7 @@
   {
     "day_id": "train_day_0160",
     "day_index": 160,
+    "initial_glucose_mgdl": 94.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -3705,6 +3866,7 @@
   {
     "day_id": "train_day_0161",
     "day_index": 161,
+    "initial_glucose_mgdl": 118.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -3728,6 +3890,7 @@
   {
     "day_id": "train_day_0162",
     "day_index": 162,
+    "initial_glucose_mgdl": 112.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -3751,6 +3914,7 @@
   {
     "day_id": "train_day_0163",
     "day_index": 163,
+    "initial_glucose_mgdl": 137.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -3774,6 +3938,7 @@
   {
     "day_id": "train_day_0164",
     "day_index": 164,
+    "initial_glucose_mgdl": 136.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -3797,6 +3962,7 @@
   {
     "day_id": "train_day_0165",
     "day_index": 165,
+    "initial_glucose_mgdl": 95.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -3820,6 +3986,7 @@
   {
     "day_id": "train_day_0166",
     "day_index": 166,
+    "initial_glucose_mgdl": 94.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -3843,6 +4010,7 @@
   {
     "day_id": "train_day_0167",
     "day_index": 167,
+    "initial_glucose_mgdl": 118.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -3866,6 +4034,7 @@
   {
     "day_id": "train_day_0168",
     "day_index": 168,
+    "initial_glucose_mgdl": 104.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -3889,6 +4058,7 @@
   {
     "day_id": "train_day_0169",
     "day_index": 169,
+    "initial_glucose_mgdl": 106.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -3912,6 +4082,7 @@
   {
     "day_id": "train_day_0170",
     "day_index": 170,
+    "initial_glucose_mgdl": 107.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -3935,6 +4106,7 @@
   {
     "day_id": "train_day_0171",
     "day_index": 171,
+    "initial_glucose_mgdl": 96.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -3958,6 +4130,7 @@
   {
     "day_id": "train_day_0172",
     "day_index": 172,
+    "initial_glucose_mgdl": 103.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -3981,6 +4154,7 @@
   {
     "day_id": "train_day_0173",
     "day_index": 173,
+    "initial_glucose_mgdl": 98.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -4004,6 +4178,7 @@
   {
     "day_id": "train_day_0174",
     "day_index": 174,
+    "initial_glucose_mgdl": 99.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -4027,6 +4202,7 @@
   {
     "day_id": "train_day_0175",
     "day_index": 175,
+    "initial_glucose_mgdl": 124.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -4050,6 +4226,7 @@
   {
     "day_id": "train_day_0176",
     "day_index": 176,
+    "initial_glucose_mgdl": 100.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -4073,6 +4250,7 @@
   {
     "day_id": "train_day_0177",
     "day_index": 177,
+    "initial_glucose_mgdl": 132.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -4096,6 +4274,7 @@
   {
     "day_id": "train_day_0178",
     "day_index": 178,
+    "initial_glucose_mgdl": 129.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -4119,6 +4298,7 @@
   {
     "day_id": "train_day_0179",
     "day_index": 179,
+    "initial_glucose_mgdl": 105.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -4142,6 +4322,7 @@
   {
     "day_id": "train_day_0180",
     "day_index": 180,
+    "initial_glucose_mgdl": 126.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -4165,6 +4346,7 @@
   {
     "day_id": "train_day_0181",
     "day_index": 181,
+    "initial_glucose_mgdl": 109.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -4188,6 +4370,7 @@
   {
     "day_id": "train_day_0182",
     "day_index": 182,
+    "initial_glucose_mgdl": 131.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -4211,6 +4394,7 @@
   {
     "day_id": "train_day_0183",
     "day_index": 183,
+    "initial_glucose_mgdl": 105.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -4234,6 +4418,7 @@
   {
     "day_id": "train_day_0184",
     "day_index": 184,
+    "initial_glucose_mgdl": 107.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -4257,6 +4442,7 @@
   {
     "day_id": "train_day_0185",
     "day_index": 185,
+    "initial_glucose_mgdl": 137.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -4280,6 +4466,7 @@
   {
     "day_id": "train_day_0186",
     "day_index": 186,
+    "initial_glucose_mgdl": 95.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -4303,6 +4490,7 @@
   {
     "day_id": "train_day_0187",
     "day_index": 187,
+    "initial_glucose_mgdl": 93.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -4326,6 +4514,7 @@
   {
     "day_id": "train_day_0188",
     "day_index": 188,
+    "initial_glucose_mgdl": 102.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -4349,6 +4538,7 @@
   {
     "day_id": "train_day_0189",
     "day_index": 189,
+    "initial_glucose_mgdl": 140.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -4372,6 +4562,7 @@
   {
     "day_id": "train_day_0190",
     "day_index": 190,
+    "initial_glucose_mgdl": 111.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -4395,6 +4586,7 @@
   {
     "day_id": "train_day_0191",
     "day_index": 191,
+    "initial_glucose_mgdl": 126.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -4418,6 +4610,7 @@
   {
     "day_id": "train_day_0192",
     "day_index": 192,
+    "initial_glucose_mgdl": 121.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -4441,6 +4634,7 @@
   {
     "day_id": "train_day_0193",
     "day_index": 193,
+    "initial_glucose_mgdl": 135.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -4464,6 +4658,7 @@
   {
     "day_id": "train_day_0194",
     "day_index": 194,
+    "initial_glucose_mgdl": 109.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -4487,6 +4682,7 @@
   {
     "day_id": "train_day_0195",
     "day_index": 195,
+    "initial_glucose_mgdl": 123.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -4510,6 +4706,7 @@
   {
     "day_id": "train_day_0196",
     "day_index": 196,
+    "initial_glucose_mgdl": 113.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -4533,6 +4730,7 @@
   {
     "day_id": "train_day_0197",
     "day_index": 197,
+    "initial_glucose_mgdl": 119.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -4556,6 +4754,7 @@
   {
     "day_id": "train_day_0198",
     "day_index": 198,
+    "initial_glucose_mgdl": 95.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -4579,6 +4778,7 @@
   {
     "day_id": "train_day_0199",
     "day_index": 199,
+    "initial_glucose_mgdl": 108.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -4602,6 +4802,7 @@
   {
     "day_id": "train_day_0200",
     "day_index": 200,
+    "initial_glucose_mgdl": 92.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -4625,6 +4826,7 @@
   {
     "day_id": "train_day_0201",
     "day_index": 201,
+    "initial_glucose_mgdl": 103.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -4648,6 +4850,7 @@
   {
     "day_id": "train_day_0202",
     "day_index": 202,
+    "initial_glucose_mgdl": 138.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -4671,6 +4874,7 @@
   {
     "day_id": "train_day_0203",
     "day_index": 203,
+    "initial_glucose_mgdl": 138.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -4694,6 +4898,7 @@
   {
     "day_id": "train_day_0204",
     "day_index": 204,
+    "initial_glucose_mgdl": 92.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -4717,6 +4922,7 @@
   {
     "day_id": "train_day_0205",
     "day_index": 205,
+    "initial_glucose_mgdl": 132.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -4740,6 +4946,7 @@
   {
     "day_id": "train_day_0206",
     "day_index": 206,
+    "initial_glucose_mgdl": 98.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -4763,6 +4970,7 @@
   {
     "day_id": "train_day_0207",
     "day_index": 207,
+    "initial_glucose_mgdl": 127.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -4786,6 +4994,7 @@
   {
     "day_id": "train_day_0208",
     "day_index": 208,
+    "initial_glucose_mgdl": 140.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -4809,6 +5018,7 @@
   {
     "day_id": "train_day_0209",
     "day_index": 209,
+    "initial_glucose_mgdl": 121.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -4832,6 +5042,7 @@
   {
     "day_id": "train_day_0210",
     "day_index": 210,
+    "initial_glucose_mgdl": 94.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -4855,6 +5066,7 @@
   {
     "day_id": "train_day_0211",
     "day_index": 211,
+    "initial_glucose_mgdl": 108.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -4878,6 +5090,7 @@
   {
     "day_id": "train_day_0212",
     "day_index": 212,
+    "initial_glucose_mgdl": 111.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -4901,6 +5114,7 @@
   {
     "day_id": "train_day_0213",
     "day_index": 213,
+    "initial_glucose_mgdl": 140.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -4924,6 +5138,7 @@
   {
     "day_id": "train_day_0214",
     "day_index": 214,
+    "initial_glucose_mgdl": 132.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -4947,6 +5162,7 @@
   {
     "day_id": "train_day_0215",
     "day_index": 215,
+    "initial_glucose_mgdl": 134.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -4970,6 +5186,7 @@
   {
     "day_id": "train_day_0216",
     "day_index": 216,
+    "initial_glucose_mgdl": 131.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -4993,6 +5210,7 @@
   {
     "day_id": "train_day_0217",
     "day_index": 217,
+    "initial_glucose_mgdl": 132.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -5016,6 +5234,7 @@
   {
     "day_id": "train_day_0218",
     "day_index": 218,
+    "initial_glucose_mgdl": 111.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -5039,6 +5258,7 @@
   {
     "day_id": "train_day_0219",
     "day_index": 219,
+    "initial_glucose_mgdl": 107.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -5062,6 +5282,7 @@
   {
     "day_id": "train_day_0220",
     "day_index": 220,
+    "initial_glucose_mgdl": 104.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -5085,6 +5306,7 @@
   {
     "day_id": "train_day_0221",
     "day_index": 221,
+    "initial_glucose_mgdl": 138.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -5108,6 +5330,7 @@
   {
     "day_id": "train_day_0222",
     "day_index": 222,
+    "initial_glucose_mgdl": 118.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -5131,6 +5354,7 @@
   {
     "day_id": "train_day_0223",
     "day_index": 223,
+    "initial_glucose_mgdl": 118.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -5154,6 +5378,7 @@
   {
     "day_id": "train_day_0224",
     "day_index": 224,
+    "initial_glucose_mgdl": 110.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -5177,6 +5402,7 @@
   {
     "day_id": "train_day_0225",
     "day_index": 225,
+    "initial_glucose_mgdl": 134.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -5200,6 +5426,7 @@
   {
     "day_id": "train_day_0226",
     "day_index": 226,
+    "initial_glucose_mgdl": 137.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -5223,6 +5450,7 @@
   {
     "day_id": "train_day_0227",
     "day_index": 227,
+    "initial_glucose_mgdl": 105.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -5246,6 +5474,7 @@
   {
     "day_id": "train_day_0228",
     "day_index": 228,
+    "initial_glucose_mgdl": 102.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -5269,6 +5498,7 @@
   {
     "day_id": "train_day_0229",
     "day_index": 229,
+    "initial_glucose_mgdl": 136.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -5292,6 +5522,7 @@
   {
     "day_id": "train_day_0230",
     "day_index": 230,
+    "initial_glucose_mgdl": 90.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -5315,6 +5546,7 @@
   {
     "day_id": "train_day_0231",
     "day_index": 231,
+    "initial_glucose_mgdl": 97.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -5338,6 +5570,7 @@
   {
     "day_id": "train_day_0232",
     "day_index": 232,
+    "initial_glucose_mgdl": 102.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -5361,6 +5594,7 @@
   {
     "day_id": "train_day_0233",
     "day_index": 233,
+    "initial_glucose_mgdl": 139.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -5384,6 +5618,7 @@
   {
     "day_id": "train_day_0234",
     "day_index": 234,
+    "initial_glucose_mgdl": 136.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -5407,6 +5642,7 @@
   {
     "day_id": "train_day_0235",
     "day_index": 235,
+    "initial_glucose_mgdl": 90.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -5430,6 +5666,7 @@
   {
     "day_id": "train_day_0236",
     "day_index": 236,
+    "initial_glucose_mgdl": 114.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -5453,6 +5690,7 @@
   {
     "day_id": "train_day_0237",
     "day_index": 237,
+    "initial_glucose_mgdl": 93.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -5476,6 +5714,7 @@
   {
     "day_id": "train_day_0238",
     "day_index": 238,
+    "initial_glucose_mgdl": 99.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -5499,6 +5738,7 @@
   {
     "day_id": "train_day_0239",
     "day_index": 239,
+    "initial_glucose_mgdl": 118.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -5522,6 +5762,7 @@
   {
     "day_id": "train_day_0240",
     "day_index": 240,
+    "initial_glucose_mgdl": 100.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -5545,6 +5786,7 @@
   {
     "day_id": "train_day_0241",
     "day_index": 241,
+    "initial_glucose_mgdl": 95.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -5568,6 +5810,7 @@
   {
     "day_id": "train_day_0242",
     "day_index": 242,
+    "initial_glucose_mgdl": 123.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -5591,6 +5834,7 @@
   {
     "day_id": "train_day_0243",
     "day_index": 243,
+    "initial_glucose_mgdl": 133.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -5614,6 +5858,7 @@
   {
     "day_id": "train_day_0244",
     "day_index": 244,
+    "initial_glucose_mgdl": 97.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -5637,6 +5882,7 @@
   {
     "day_id": "train_day_0245",
     "day_index": 245,
+    "initial_glucose_mgdl": 140.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -5660,6 +5906,7 @@
   {
     "day_id": "train_day_0246",
     "day_index": 246,
+    "initial_glucose_mgdl": 102.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -5683,6 +5930,7 @@
   {
     "day_id": "train_day_0247",
     "day_index": 247,
+    "initial_glucose_mgdl": 108.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -5706,6 +5954,7 @@
   {
     "day_id": "train_day_0248",
     "day_index": 248,
+    "initial_glucose_mgdl": 109.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -5729,6 +5978,7 @@
   {
     "day_id": "train_day_0249",
     "day_index": 249,
+    "initial_glucose_mgdl": 137.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -5752,6 +6002,7 @@
   {
     "day_id": "train_day_0250",
     "day_index": 250,
+    "initial_glucose_mgdl": 107.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -5775,6 +6026,7 @@
   {
     "day_id": "train_day_0251",
     "day_index": 251,
+    "initial_glucose_mgdl": 129.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -5798,6 +6050,7 @@
   {
     "day_id": "train_day_0252",
     "day_index": 252,
+    "initial_glucose_mgdl": 94.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -5821,6 +6074,7 @@
   {
     "day_id": "train_day_0253",
     "day_index": 253,
+    "initial_glucose_mgdl": 109.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -5844,6 +6098,7 @@
   {
     "day_id": "train_day_0254",
     "day_index": 254,
+    "initial_glucose_mgdl": 123.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -5867,6 +6122,7 @@
   {
     "day_id": "train_day_0255",
     "day_index": 255,
+    "initial_glucose_mgdl": 94.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -5890,6 +6146,7 @@
   {
     "day_id": "train_day_0256",
     "day_index": 256,
+    "initial_glucose_mgdl": 109.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -5913,6 +6170,7 @@
   {
     "day_id": "train_day_0257",
     "day_index": 257,
+    "initial_glucose_mgdl": 125.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -5936,6 +6194,7 @@
   {
     "day_id": "train_day_0258",
     "day_index": 258,
+    "initial_glucose_mgdl": 95.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -5959,6 +6218,7 @@
   {
     "day_id": "train_day_0259",
     "day_index": 259,
+    "initial_glucose_mgdl": 98.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -5982,6 +6242,7 @@
   {
     "day_id": "train_day_0260",
     "day_index": 260,
+    "initial_glucose_mgdl": 134.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -6005,6 +6266,7 @@
   {
     "day_id": "train_day_0261",
     "day_index": 261,
+    "initial_glucose_mgdl": 127.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -6028,6 +6290,7 @@
   {
     "day_id": "train_day_0262",
     "day_index": 262,
+    "initial_glucose_mgdl": 94.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -6051,6 +6314,7 @@
   {
     "day_id": "train_day_0263",
     "day_index": 263,
+    "initial_glucose_mgdl": 119.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -6074,6 +6338,7 @@
   {
     "day_id": "train_day_0264",
     "day_index": 264,
+    "initial_glucose_mgdl": 138.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -6097,6 +6362,7 @@
   {
     "day_id": "train_day_0265",
     "day_index": 265,
+    "initial_glucose_mgdl": 133.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -6120,6 +6386,7 @@
   {
     "day_id": "train_day_0266",
     "day_index": 266,
+    "initial_glucose_mgdl": 121.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -6143,6 +6410,7 @@
   {
     "day_id": "train_day_0267",
     "day_index": 267,
+    "initial_glucose_mgdl": 119.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -6166,6 +6434,7 @@
   {
     "day_id": "train_day_0268",
     "day_index": 268,
+    "initial_glucose_mgdl": 116.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -6189,6 +6458,7 @@
   {
     "day_id": "train_day_0269",
     "day_index": 269,
+    "initial_glucose_mgdl": 110.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -6212,6 +6482,7 @@
   {
     "day_id": "train_day_0270",
     "day_index": 270,
+    "initial_glucose_mgdl": 139.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -6235,6 +6506,7 @@
   {
     "day_id": "train_day_0271",
     "day_index": 271,
+    "initial_glucose_mgdl": 94.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -6258,6 +6530,7 @@
   {
     "day_id": "train_day_0272",
     "day_index": 272,
+    "initial_glucose_mgdl": 92.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -6281,6 +6554,7 @@
   {
     "day_id": "train_day_0273",
     "day_index": 273,
+    "initial_glucose_mgdl": 129.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -6304,6 +6578,7 @@
   {
     "day_id": "train_day_0274",
     "day_index": 274,
+    "initial_glucose_mgdl": 119.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -6327,6 +6602,7 @@
   {
     "day_id": "train_day_0275",
     "day_index": 275,
+    "initial_glucose_mgdl": 121.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -6350,6 +6626,7 @@
   {
     "day_id": "train_day_0276",
     "day_index": 276,
+    "initial_glucose_mgdl": 100.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -6373,6 +6650,7 @@
   {
     "day_id": "train_day_0277",
     "day_index": 277,
+    "initial_glucose_mgdl": 132.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -6396,6 +6674,7 @@
   {
     "day_id": "train_day_0278",
     "day_index": 278,
+    "initial_glucose_mgdl": 90.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -6419,6 +6698,7 @@
   {
     "day_id": "train_day_0279",
     "day_index": 279,
+    "initial_glucose_mgdl": 97.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -6442,6 +6722,7 @@
   {
     "day_id": "train_day_0280",
     "day_index": 280,
+    "initial_glucose_mgdl": 103.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -6465,6 +6746,7 @@
   {
     "day_id": "train_day_0281",
     "day_index": 281,
+    "initial_glucose_mgdl": 96.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -6488,6 +6770,7 @@
   {
     "day_id": "train_day_0282",
     "day_index": 282,
+    "initial_glucose_mgdl": 115.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -6511,6 +6794,7 @@
   {
     "day_id": "train_day_0283",
     "day_index": 283,
+    "initial_glucose_mgdl": 108.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -6534,6 +6818,7 @@
   {
     "day_id": "train_day_0284",
     "day_index": 284,
+    "initial_glucose_mgdl": 119.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -6557,6 +6842,7 @@
   {
     "day_id": "train_day_0285",
     "day_index": 285,
+    "initial_glucose_mgdl": 113.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -6580,6 +6866,7 @@
   {
     "day_id": "train_day_0286",
     "day_index": 286,
+    "initial_glucose_mgdl": 124.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -6603,6 +6890,7 @@
   {
     "day_id": "train_day_0287",
     "day_index": 287,
+    "initial_glucose_mgdl": 134.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -6626,6 +6914,7 @@
   {
     "day_id": "train_day_0288",
     "day_index": 288,
+    "initial_glucose_mgdl": 124.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -6649,6 +6938,7 @@
   {
     "day_id": "train_day_0289",
     "day_index": 289,
+    "initial_glucose_mgdl": 91.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -6672,6 +6962,7 @@
   {
     "day_id": "train_day_0290",
     "day_index": 290,
+    "initial_glucose_mgdl": 138.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -6695,6 +6986,7 @@
   {
     "day_id": "train_day_0291",
     "day_index": 291,
+    "initial_glucose_mgdl": 130.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -6718,6 +7010,7 @@
   {
     "day_id": "train_day_0292",
     "day_index": 292,
+    "initial_glucose_mgdl": 120.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -6741,6 +7034,7 @@
   {
     "day_id": "train_day_0293",
     "day_index": 293,
+    "initial_glucose_mgdl": 94.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -6764,6 +7058,7 @@
   {
     "day_id": "train_day_0294",
     "day_index": 294,
+    "initial_glucose_mgdl": 100.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -6787,6 +7082,7 @@
   {
     "day_id": "train_day_0295",
     "day_index": 295,
+    "initial_glucose_mgdl": 138.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -6810,6 +7106,7 @@
   {
     "day_id": "train_day_0296",
     "day_index": 296,
+    "initial_glucose_mgdl": 112.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -6833,6 +7130,7 @@
   {
     "day_id": "train_day_0297",
     "day_index": 297,
+    "initial_glucose_mgdl": 111.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -6856,6 +7154,7 @@
   {
     "day_id": "train_day_0298",
     "day_index": 298,
+    "initial_glucose_mgdl": 111.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -6879,6 +7178,7 @@
   {
     "day_id": "train_day_0299",
     "day_index": 299,
+    "initial_glucose_mgdl": 98.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -6902,6 +7202,7 @@
   {
     "day_id": "train_day_0300",
     "day_index": 300,
+    "initial_glucose_mgdl": 140.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -6925,6 +7226,7 @@
   {
     "day_id": "train_day_0301",
     "day_index": 301,
+    "initial_glucose_mgdl": 121.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -6948,6 +7250,7 @@
   {
     "day_id": "train_day_0302",
     "day_index": 302,
+    "initial_glucose_mgdl": 124.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -6971,6 +7274,7 @@
   {
     "day_id": "train_day_0303",
     "day_index": 303,
+    "initial_glucose_mgdl": 117.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -6994,6 +7298,7 @@
   {
     "day_id": "train_day_0304",
     "day_index": 304,
+    "initial_glucose_mgdl": 123.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -7017,6 +7322,7 @@
   {
     "day_id": "train_day_0305",
     "day_index": 305,
+    "initial_glucose_mgdl": 104.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -7040,6 +7346,7 @@
   {
     "day_id": "train_day_0306",
     "day_index": 306,
+    "initial_glucose_mgdl": 126.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -7063,6 +7370,7 @@
   {
     "day_id": "train_day_0307",
     "day_index": 307,
+    "initial_glucose_mgdl": 106.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -7086,6 +7394,7 @@
   {
     "day_id": "train_day_0308",
     "day_index": 308,
+    "initial_glucose_mgdl": 129.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -7109,6 +7418,7 @@
   {
     "day_id": "train_day_0309",
     "day_index": 309,
+    "initial_glucose_mgdl": 129.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -7132,6 +7442,7 @@
   {
     "day_id": "train_day_0310",
     "day_index": 310,
+    "initial_glucose_mgdl": 131.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -7155,6 +7466,7 @@
   {
     "day_id": "train_day_0311",
     "day_index": 311,
+    "initial_glucose_mgdl": 108.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -7178,6 +7490,7 @@
   {
     "day_id": "train_day_0312",
     "day_index": 312,
+    "initial_glucose_mgdl": 119.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -7201,6 +7514,7 @@
   {
     "day_id": "train_day_0313",
     "day_index": 313,
+    "initial_glucose_mgdl": 129.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -7224,6 +7538,7 @@
   {
     "day_id": "train_day_0314",
     "day_index": 314,
+    "initial_glucose_mgdl": 122.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -7247,6 +7562,7 @@
   {
     "day_id": "train_day_0315",
     "day_index": 315,
+    "initial_glucose_mgdl": 92.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -7270,6 +7586,7 @@
   {
     "day_id": "train_day_0316",
     "day_index": 316,
+    "initial_glucose_mgdl": 103.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -7293,6 +7610,7 @@
   {
     "day_id": "train_day_0317",
     "day_index": 317,
+    "initial_glucose_mgdl": 117.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -7316,6 +7634,7 @@
   {
     "day_id": "train_day_0318",
     "day_index": 318,
+    "initial_glucose_mgdl": 90.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -7339,6 +7658,7 @@
   {
     "day_id": "train_day_0319",
     "day_index": 319,
+    "initial_glucose_mgdl": 109.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -7362,6 +7682,7 @@
   {
     "day_id": "train_day_0320",
     "day_index": 320,
+    "initial_glucose_mgdl": 91.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -7385,6 +7706,7 @@
   {
     "day_id": "train_day_0321",
     "day_index": 321,
+    "initial_glucose_mgdl": 91.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -7408,6 +7730,7 @@
   {
     "day_id": "train_day_0322",
     "day_index": 322,
+    "initial_glucose_mgdl": 123.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -7431,6 +7754,7 @@
   {
     "day_id": "train_day_0323",
     "day_index": 323,
+    "initial_glucose_mgdl": 139.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -7454,6 +7778,7 @@
   {
     "day_id": "train_day_0324",
     "day_index": 324,
+    "initial_glucose_mgdl": 101.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -7477,6 +7802,7 @@
   {
     "day_id": "train_day_0325",
     "day_index": 325,
+    "initial_glucose_mgdl": 94.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -7500,6 +7826,7 @@
   {
     "day_id": "train_day_0326",
     "day_index": 326,
+    "initial_glucose_mgdl": 127.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -7523,6 +7850,7 @@
   {
     "day_id": "train_day_0327",
     "day_index": 327,
+    "initial_glucose_mgdl": 126.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -7546,6 +7874,7 @@
   {
     "day_id": "train_day_0328",
     "day_index": 328,
+    "initial_glucose_mgdl": 135.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -7569,6 +7898,7 @@
   {
     "day_id": "train_day_0329",
     "day_index": 329,
+    "initial_glucose_mgdl": 101.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -7592,6 +7922,7 @@
   {
     "day_id": "train_day_0330",
     "day_index": 330,
+    "initial_glucose_mgdl": 124.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -7615,6 +7946,7 @@
   {
     "day_id": "train_day_0331",
     "day_index": 331,
+    "initial_glucose_mgdl": 101.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -7638,6 +7970,7 @@
   {
     "day_id": "train_day_0332",
     "day_index": 332,
+    "initial_glucose_mgdl": 122.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -7661,6 +7994,7 @@
   {
     "day_id": "train_day_0333",
     "day_index": 333,
+    "initial_glucose_mgdl": 119.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -7684,6 +8018,7 @@
   {
     "day_id": "train_day_0334",
     "day_index": 334,
+    "initial_glucose_mgdl": 134.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -7707,6 +8042,7 @@
   {
     "day_id": "train_day_0335",
     "day_index": 335,
+    "initial_glucose_mgdl": 114.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -7730,6 +8066,7 @@
   {
     "day_id": "train_day_0336",
     "day_index": 336,
+    "initial_glucose_mgdl": 97.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -7753,6 +8090,7 @@
   {
     "day_id": "train_day_0337",
     "day_index": 337,
+    "initial_glucose_mgdl": 97.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -7776,6 +8114,7 @@
   {
     "day_id": "train_day_0338",
     "day_index": 338,
+    "initial_glucose_mgdl": 112.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -7799,6 +8138,7 @@
   {
     "day_id": "train_day_0339",
     "day_index": 339,
+    "initial_glucose_mgdl": 103.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -7822,6 +8162,7 @@
   {
     "day_id": "train_day_0340",
     "day_index": 340,
+    "initial_glucose_mgdl": 133.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -7845,6 +8186,7 @@
   {
     "day_id": "train_day_0341",
     "day_index": 341,
+    "initial_glucose_mgdl": 102.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -7868,6 +8210,7 @@
   {
     "day_id": "train_day_0342",
     "day_index": 342,
+    "initial_glucose_mgdl": 140.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -7891,6 +8234,7 @@
   {
     "day_id": "train_day_0343",
     "day_index": 343,
+    "initial_glucose_mgdl": 96.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -7914,6 +8258,7 @@
   {
     "day_id": "train_day_0344",
     "day_index": 344,
+    "initial_glucose_mgdl": 128.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -7937,6 +8282,7 @@
   {
     "day_id": "train_day_0345",
     "day_index": 345,
+    "initial_glucose_mgdl": 130.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -7960,6 +8306,7 @@
   {
     "day_id": "train_day_0346",
     "day_index": 346,
+    "initial_glucose_mgdl": 116.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -7983,6 +8330,7 @@
   {
     "day_id": "train_day_0347",
     "day_index": 347,
+    "initial_glucose_mgdl": 140.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -8006,6 +8354,7 @@
   {
     "day_id": "train_day_0348",
     "day_index": 348,
+    "initial_glucose_mgdl": 103.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -8029,6 +8378,7 @@
   {
     "day_id": "train_day_0349",
     "day_index": 349,
+    "initial_glucose_mgdl": 107.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -8052,6 +8402,7 @@
   {
     "day_id": "train_day_0350",
     "day_index": 350,
+    "initial_glucose_mgdl": 125.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -8075,6 +8426,7 @@
   {
     "day_id": "train_day_0351",
     "day_index": 351,
+    "initial_glucose_mgdl": 107.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -8098,6 +8450,7 @@
   {
     "day_id": "train_day_0352",
     "day_index": 352,
+    "initial_glucose_mgdl": 93.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -8121,6 +8474,7 @@
   {
     "day_id": "train_day_0353",
     "day_index": 353,
+    "initial_glucose_mgdl": 127.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -8144,6 +8498,7 @@
   {
     "day_id": "train_day_0354",
     "day_index": 354,
+    "initial_glucose_mgdl": 112.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -8167,6 +8522,7 @@
   {
     "day_id": "train_day_0355",
     "day_index": 355,
+    "initial_glucose_mgdl": 132.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -8190,6 +8546,7 @@
   {
     "day_id": "train_day_0356",
     "day_index": 356,
+    "initial_glucose_mgdl": 114.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -8213,6 +8570,7 @@
   {
     "day_id": "train_day_0357",
     "day_index": 357,
+    "initial_glucose_mgdl": 108.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -8236,6 +8594,7 @@
   {
     "day_id": "train_day_0358",
     "day_index": 358,
+    "initial_glucose_mgdl": 102.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -8259,6 +8618,7 @@
   {
     "day_id": "train_day_0359",
     "day_index": 359,
+    "initial_glucose_mgdl": 116.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -8282,6 +8642,7 @@
   {
     "day_id": "train_day_0360",
     "day_index": 360,
+    "initial_glucose_mgdl": 93.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -8305,6 +8666,7 @@
   {
     "day_id": "train_day_0361",
     "day_index": 361,
+    "initial_glucose_mgdl": 91.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -8328,6 +8690,7 @@
   {
     "day_id": "train_day_0362",
     "day_index": 362,
+    "initial_glucose_mgdl": 123.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -8351,6 +8714,7 @@
   {
     "day_id": "train_day_0363",
     "day_index": 363,
+    "initial_glucose_mgdl": 119.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -8374,6 +8738,7 @@
   {
     "day_id": "train_day_0364",
     "day_index": 364,
+    "initial_glucose_mgdl": 124.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -8397,6 +8762,7 @@
   {
     "day_id": "train_day_0365",
     "day_index": 365,
+    "initial_glucose_mgdl": 127.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -8420,6 +8786,7 @@
   {
     "day_id": "train_day_0366",
     "day_index": 366,
+    "initial_glucose_mgdl": 116.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -8443,6 +8810,7 @@
   {
     "day_id": "train_day_0367",
     "day_index": 367,
+    "initial_glucose_mgdl": 92.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -8466,6 +8834,7 @@
   {
     "day_id": "train_day_0368",
     "day_index": 368,
+    "initial_glucose_mgdl": 129.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -8489,6 +8858,7 @@
   {
     "day_id": "train_day_0369",
     "day_index": 369,
+    "initial_glucose_mgdl": 107.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -8512,6 +8882,7 @@
   {
     "day_id": "train_day_0370",
     "day_index": 370,
+    "initial_glucose_mgdl": 119.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -8535,6 +8906,7 @@
   {
     "day_id": "train_day_0371",
     "day_index": 371,
+    "initial_glucose_mgdl": 95.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -8558,6 +8930,7 @@
   {
     "day_id": "train_day_0372",
     "day_index": 372,
+    "initial_glucose_mgdl": 117.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -8581,6 +8954,7 @@
   {
     "day_id": "train_day_0373",
     "day_index": 373,
+    "initial_glucose_mgdl": 99.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -8604,6 +8978,7 @@
   {
     "day_id": "train_day_0374",
     "day_index": 374,
+    "initial_glucose_mgdl": 97.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -8627,6 +9002,7 @@
   {
     "day_id": "train_day_0375",
     "day_index": 375,
+    "initial_glucose_mgdl": 116.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -8650,6 +9026,7 @@
   {
     "day_id": "train_day_0376",
     "day_index": 376,
+    "initial_glucose_mgdl": 121.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -8673,6 +9050,7 @@
   {
     "day_id": "train_day_0377",
     "day_index": 377,
+    "initial_glucose_mgdl": 128.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -8696,6 +9074,7 @@
   {
     "day_id": "train_day_0378",
     "day_index": 378,
+    "initial_glucose_mgdl": 93.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -8719,6 +9098,7 @@
   {
     "day_id": "train_day_0379",
     "day_index": 379,
+    "initial_glucose_mgdl": 110.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -8742,6 +9122,7 @@
   {
     "day_id": "train_day_0380",
     "day_index": 380,
+    "initial_glucose_mgdl": 132.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -8765,6 +9146,7 @@
   {
     "day_id": "train_day_0381",
     "day_index": 381,
+    "initial_glucose_mgdl": 106.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -8788,6 +9170,7 @@
   {
     "day_id": "train_day_0382",
     "day_index": 382,
+    "initial_glucose_mgdl": 98.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -8811,6 +9194,7 @@
   {
     "day_id": "train_day_0383",
     "day_index": 383,
+    "initial_glucose_mgdl": 138.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -8834,6 +9218,7 @@
   {
     "day_id": "train_day_0384",
     "day_index": 384,
+    "initial_glucose_mgdl": 92.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -8857,6 +9242,7 @@
   {
     "day_id": "train_day_0385",
     "day_index": 385,
+    "initial_glucose_mgdl": 95.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -8880,6 +9266,7 @@
   {
     "day_id": "train_day_0386",
     "day_index": 386,
+    "initial_glucose_mgdl": 131.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -8903,6 +9290,7 @@
   {
     "day_id": "train_day_0387",
     "day_index": 387,
+    "initial_glucose_mgdl": 96.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -8926,6 +9314,7 @@
   {
     "day_id": "train_day_0388",
     "day_index": 388,
+    "initial_glucose_mgdl": 138.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -8949,6 +9338,7 @@
   {
     "day_id": "train_day_0389",
     "day_index": 389,
+    "initial_glucose_mgdl": 117.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -8972,6 +9362,7 @@
   {
     "day_id": "train_day_0390",
     "day_index": 390,
+    "initial_glucose_mgdl": 133.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -8995,6 +9386,7 @@
   {
     "day_id": "train_day_0391",
     "day_index": 391,
+    "initial_glucose_mgdl": 103.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -9018,6 +9410,7 @@
   {
     "day_id": "train_day_0392",
     "day_index": 392,
+    "initial_glucose_mgdl": 104.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -9041,6 +9434,7 @@
   {
     "day_id": "train_day_0393",
     "day_index": 393,
+    "initial_glucose_mgdl": 119.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -9064,6 +9458,7 @@
   {
     "day_id": "train_day_0394",
     "day_index": 394,
+    "initial_glucose_mgdl": 126.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -9087,6 +9482,7 @@
   {
     "day_id": "train_day_0395",
     "day_index": 395,
+    "initial_glucose_mgdl": 94.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -9110,6 +9506,7 @@
   {
     "day_id": "train_day_0396",
     "day_index": 396,
+    "initial_glucose_mgdl": 117.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -9133,6 +9530,7 @@
   {
     "day_id": "train_day_0397",
     "day_index": 397,
+    "initial_glucose_mgdl": 109.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -9156,6 +9554,7 @@
   {
     "day_id": "train_day_0398",
     "day_index": 398,
+    "initial_glucose_mgdl": 122.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -9179,6 +9578,7 @@
   {
     "day_id": "train_day_0399",
     "day_index": 399,
+    "initial_glucose_mgdl": 135.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -9202,6 +9602,7 @@
   {
     "day_id": "train_day_0400",
     "day_index": 400,
+    "initial_glucose_mgdl": 112.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -9225,6 +9626,7 @@
   {
     "day_id": "train_day_0401",
     "day_index": 401,
+    "initial_glucose_mgdl": 111.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -9248,6 +9650,7 @@
   {
     "day_id": "train_day_0402",
     "day_index": 402,
+    "initial_glucose_mgdl": 90.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -9271,6 +9674,7 @@
   {
     "day_id": "train_day_0403",
     "day_index": 403,
+    "initial_glucose_mgdl": 97.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -9294,6 +9698,7 @@
   {
     "day_id": "train_day_0404",
     "day_index": 404,
+    "initial_glucose_mgdl": 96.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -9317,6 +9722,7 @@
   {
     "day_id": "train_day_0405",
     "day_index": 405,
+    "initial_glucose_mgdl": 94.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -9340,6 +9746,7 @@
   {
     "day_id": "train_day_0406",
     "day_index": 406,
+    "initial_glucose_mgdl": 114.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -9363,6 +9770,7 @@
   {
     "day_id": "train_day_0407",
     "day_index": 407,
+    "initial_glucose_mgdl": 116.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -9386,6 +9794,7 @@
   {
     "day_id": "train_day_0408",
     "day_index": 408,
+    "initial_glucose_mgdl": 100.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -9409,6 +9818,7 @@
   {
     "day_id": "train_day_0409",
     "day_index": 409,
+    "initial_glucose_mgdl": 114.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -9432,6 +9842,7 @@
   {
     "day_id": "train_day_0410",
     "day_index": 410,
+    "initial_glucose_mgdl": 139.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -9455,6 +9866,7 @@
   {
     "day_id": "train_day_0411",
     "day_index": 411,
+    "initial_glucose_mgdl": 121.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -9478,6 +9890,7 @@
   {
     "day_id": "train_day_0412",
     "day_index": 412,
+    "initial_glucose_mgdl": 107.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -9501,6 +9914,7 @@
   {
     "day_id": "train_day_0413",
     "day_index": 413,
+    "initial_glucose_mgdl": 101.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -9524,6 +9938,7 @@
   {
     "day_id": "train_day_0414",
     "day_index": 414,
+    "initial_glucose_mgdl": 129.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -9547,6 +9962,7 @@
   {
     "day_id": "train_day_0415",
     "day_index": 415,
+    "initial_glucose_mgdl": 135.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -9570,6 +9986,7 @@
   {
     "day_id": "train_day_0416",
     "day_index": 416,
+    "initial_glucose_mgdl": 127.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -9593,6 +10010,7 @@
   {
     "day_id": "train_day_0417",
     "day_index": 417,
+    "initial_glucose_mgdl": 104.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -9616,6 +10034,7 @@
   {
     "day_id": "train_day_0418",
     "day_index": 418,
+    "initial_glucose_mgdl": 118.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -9639,6 +10058,7 @@
   {
     "day_id": "train_day_0419",
     "day_index": 419,
+    "initial_glucose_mgdl": 97.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -9662,6 +10082,7 @@
   {
     "day_id": "train_day_0420",
     "day_index": 420,
+    "initial_glucose_mgdl": 128.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -9685,6 +10106,7 @@
   {
     "day_id": "train_day_0421",
     "day_index": 421,
+    "initial_glucose_mgdl": 93.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -9708,6 +10130,7 @@
   {
     "day_id": "train_day_0422",
     "day_index": 422,
+    "initial_glucose_mgdl": 111.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -9731,6 +10154,7 @@
   {
     "day_id": "train_day_0423",
     "day_index": 423,
+    "initial_glucose_mgdl": 100.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -9754,6 +10178,7 @@
   {
     "day_id": "train_day_0424",
     "day_index": 424,
+    "initial_glucose_mgdl": 115.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -9777,6 +10202,7 @@
   {
     "day_id": "train_day_0425",
     "day_index": 425,
+    "initial_glucose_mgdl": 116.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -9800,6 +10226,7 @@
   {
     "day_id": "train_day_0426",
     "day_index": 426,
+    "initial_glucose_mgdl": 95.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -9823,6 +10250,7 @@
   {
     "day_id": "train_day_0427",
     "day_index": 427,
+    "initial_glucose_mgdl": 113.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -9846,6 +10274,7 @@
   {
     "day_id": "train_day_0428",
     "day_index": 428,
+    "initial_glucose_mgdl": 98.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -9869,6 +10298,7 @@
   {
     "day_id": "train_day_0429",
     "day_index": 429,
+    "initial_glucose_mgdl": 98.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -9892,6 +10322,7 @@
   {
     "day_id": "train_day_0430",
     "day_index": 430,
+    "initial_glucose_mgdl": 120.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -9915,6 +10346,7 @@
   {
     "day_id": "train_day_0431",
     "day_index": 431,
+    "initial_glucose_mgdl": 111.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -9938,6 +10370,7 @@
   {
     "day_id": "train_day_0432",
     "day_index": 432,
+    "initial_glucose_mgdl": 135.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -9961,6 +10394,7 @@
   {
     "day_id": "train_day_0433",
     "day_index": 433,
+    "initial_glucose_mgdl": 126.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -9984,6 +10418,7 @@
   {
     "day_id": "train_day_0434",
     "day_index": 434,
+    "initial_glucose_mgdl": 107.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -10007,6 +10442,7 @@
   {
     "day_id": "train_day_0435",
     "day_index": 435,
+    "initial_glucose_mgdl": 140.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -10030,6 +10466,7 @@
   {
     "day_id": "train_day_0436",
     "day_index": 436,
+    "initial_glucose_mgdl": 98.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -10053,6 +10490,7 @@
   {
     "day_id": "train_day_0437",
     "day_index": 437,
+    "initial_glucose_mgdl": 100.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -10076,6 +10514,7 @@
   {
     "day_id": "train_day_0438",
     "day_index": 438,
+    "initial_glucose_mgdl": 132.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -10099,6 +10538,7 @@
   {
     "day_id": "train_day_0439",
     "day_index": 439,
+    "initial_glucose_mgdl": 125.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -10122,6 +10562,7 @@
   {
     "day_id": "train_day_0440",
     "day_index": 440,
+    "initial_glucose_mgdl": 124.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -10145,6 +10586,7 @@
   {
     "day_id": "train_day_0441",
     "day_index": 441,
+    "initial_glucose_mgdl": 108.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -10168,6 +10610,7 @@
   {
     "day_id": "train_day_0442",
     "day_index": 442,
+    "initial_glucose_mgdl": 94.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -10191,6 +10634,7 @@
   {
     "day_id": "train_day_0443",
     "day_index": 443,
+    "initial_glucose_mgdl": 98.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -10214,6 +10658,7 @@
   {
     "day_id": "train_day_0444",
     "day_index": 444,
+    "initial_glucose_mgdl": 104.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -10237,6 +10682,7 @@
   {
     "day_id": "train_day_0445",
     "day_index": 445,
+    "initial_glucose_mgdl": 117.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -10260,6 +10706,7 @@
   {
     "day_id": "train_day_0446",
     "day_index": 446,
+    "initial_glucose_mgdl": 99.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -10283,6 +10730,7 @@
   {
     "day_id": "train_day_0447",
     "day_index": 447,
+    "initial_glucose_mgdl": 98.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -10306,6 +10754,7 @@
   {
     "day_id": "train_day_0448",
     "day_index": 448,
+    "initial_glucose_mgdl": 101.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -10329,6 +10778,7 @@
   {
     "day_id": "train_day_0449",
     "day_index": 449,
+    "initial_glucose_mgdl": 139.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -10352,6 +10802,7 @@
   {
     "day_id": "train_day_0450",
     "day_index": 450,
+    "initial_glucose_mgdl": 106.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -10375,6 +10826,7 @@
   {
     "day_id": "train_day_0451",
     "day_index": 451,
+    "initial_glucose_mgdl": 136.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -10398,6 +10850,7 @@
   {
     "day_id": "train_day_0452",
     "day_index": 452,
+    "initial_glucose_mgdl": 95.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -10421,6 +10874,7 @@
   {
     "day_id": "train_day_0453",
     "day_index": 453,
+    "initial_glucose_mgdl": 137.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -10444,6 +10898,7 @@
   {
     "day_id": "train_day_0454",
     "day_index": 454,
+    "initial_glucose_mgdl": 118.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -10467,6 +10922,7 @@
   {
     "day_id": "train_day_0455",
     "day_index": 455,
+    "initial_glucose_mgdl": 92.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -10490,6 +10946,7 @@
   {
     "day_id": "train_day_0456",
     "day_index": 456,
+    "initial_glucose_mgdl": 132.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -10513,6 +10970,7 @@
   {
     "day_id": "train_day_0457",
     "day_index": 457,
+    "initial_glucose_mgdl": 110.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -10536,6 +10994,7 @@
   {
     "day_id": "train_day_0458",
     "day_index": 458,
+    "initial_glucose_mgdl": 111.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -10559,6 +11018,7 @@
   {
     "day_id": "train_day_0459",
     "day_index": 459,
+    "initial_glucose_mgdl": 119.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -10582,6 +11042,7 @@
   {
     "day_id": "train_day_0460",
     "day_index": 460,
+    "initial_glucose_mgdl": 109.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -10605,6 +11066,7 @@
   {
     "day_id": "train_day_0461",
     "day_index": 461,
+    "initial_glucose_mgdl": 136.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -10628,6 +11090,7 @@
   {
     "day_id": "train_day_0462",
     "day_index": 462,
+    "initial_glucose_mgdl": 97.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -10651,6 +11114,7 @@
   {
     "day_id": "train_day_0463",
     "day_index": 463,
+    "initial_glucose_mgdl": 137.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -10674,6 +11138,7 @@
   {
     "day_id": "train_day_0464",
     "day_index": 464,
+    "initial_glucose_mgdl": 133.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -10697,6 +11162,7 @@
   {
     "day_id": "train_day_0465",
     "day_index": 465,
+    "initial_glucose_mgdl": 112.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -10720,6 +11186,7 @@
   {
     "day_id": "train_day_0466",
     "day_index": 466,
+    "initial_glucose_mgdl": 132.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -10743,6 +11210,7 @@
   {
     "day_id": "train_day_0467",
     "day_index": 467,
+    "initial_glucose_mgdl": 99.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -10766,6 +11234,7 @@
   {
     "day_id": "train_day_0468",
     "day_index": 468,
+    "initial_glucose_mgdl": 131.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -10789,6 +11258,7 @@
   {
     "day_id": "train_day_0469",
     "day_index": 469,
+    "initial_glucose_mgdl": 90.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -10812,6 +11282,7 @@
   {
     "day_id": "train_day_0470",
     "day_index": 470,
+    "initial_glucose_mgdl": 123.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -10835,6 +11306,7 @@
   {
     "day_id": "train_day_0471",
     "day_index": 471,
+    "initial_glucose_mgdl": 103.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -10858,6 +11330,7 @@
   {
     "day_id": "train_day_0472",
     "day_index": 472,
+    "initial_glucose_mgdl": 104.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -10881,6 +11354,7 @@
   {
     "day_id": "train_day_0473",
     "day_index": 473,
+    "initial_glucose_mgdl": 101.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -10904,6 +11378,7 @@
   {
     "day_id": "train_day_0474",
     "day_index": 474,
+    "initial_glucose_mgdl": 111.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -10927,6 +11402,7 @@
   {
     "day_id": "train_day_0475",
     "day_index": 475,
+    "initial_glucose_mgdl": 91.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -10950,6 +11426,7 @@
   {
     "day_id": "train_day_0476",
     "day_index": 476,
+    "initial_glucose_mgdl": 97.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -10973,6 +11450,7 @@
   {
     "day_id": "train_day_0477",
     "day_index": 477,
+    "initial_glucose_mgdl": 96.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -10996,6 +11474,7 @@
   {
     "day_id": "train_day_0478",
     "day_index": 478,
+    "initial_glucose_mgdl": 132.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -11019,6 +11498,7 @@
   {
     "day_id": "train_day_0479",
     "day_index": 479,
+    "initial_glucose_mgdl": 124.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -11042,6 +11522,7 @@
   {
     "day_id": "train_day_0480",
     "day_index": 480,
+    "initial_glucose_mgdl": 133.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -11065,6 +11546,7 @@
   {
     "day_id": "train_day_0481",
     "day_index": 481,
+    "initial_glucose_mgdl": 103.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -11088,6 +11570,7 @@
   {
     "day_id": "train_day_0482",
     "day_index": 482,
+    "initial_glucose_mgdl": 109.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -11111,6 +11594,7 @@
   {
     "day_id": "train_day_0483",
     "day_index": 483,
+    "initial_glucose_mgdl": 115.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -11134,6 +11618,7 @@
   {
     "day_id": "train_day_0484",
     "day_index": 484,
+    "initial_glucose_mgdl": 117.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -11157,6 +11642,7 @@
   {
     "day_id": "train_day_0485",
     "day_index": 485,
+    "initial_glucose_mgdl": 114.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -11180,6 +11666,7 @@
   {
     "day_id": "train_day_0486",
     "day_index": 486,
+    "initial_glucose_mgdl": 103.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -11203,6 +11690,7 @@
   {
     "day_id": "train_day_0487",
     "day_index": 487,
+    "initial_glucose_mgdl": 123.0,
     "meals": [
       {
         "carbs_g": 65,
@@ -11226,6 +11714,7 @@
   {
     "day_id": "train_day_0488",
     "day_index": 488,
+    "initial_glucose_mgdl": 106.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -11249,6 +11738,7 @@
   {
     "day_id": "train_day_0489",
     "day_index": 489,
+    "initial_glucose_mgdl": 93.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -11272,6 +11762,7 @@
   {
     "day_id": "train_day_0490",
     "day_index": 490,
+    "initial_glucose_mgdl": 101.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -11295,6 +11786,7 @@
   {
     "day_id": "train_day_0491",
     "day_index": 491,
+    "initial_glucose_mgdl": 138.0,
     "meals": [
       {
         "carbs_g": 35,
@@ -11318,6 +11810,7 @@
   {
     "day_id": "train_day_0492",
     "day_index": 492,
+    "initial_glucose_mgdl": 123.0,
     "meals": [
       {
         "carbs_g": 50,
@@ -11341,6 +11834,7 @@
   {
     "day_id": "train_day_0493",
     "day_index": 493,
+    "initial_glucose_mgdl": 124.0,
     "meals": [
       {
         "carbs_g": 45,
@@ -11364,6 +11858,7 @@
   {
     "day_id": "train_day_0494",
     "day_index": 494,
+    "initial_glucose_mgdl": 116.0,
     "meals": [
       {
         "carbs_g": 30,
@@ -11387,6 +11882,7 @@
   {
     "day_id": "train_day_0495",
     "day_index": 495,
+    "initial_glucose_mgdl": 92.0,
     "meals": [
       {
         "carbs_g": 70,
@@ -11410,6 +11906,7 @@
   {
     "day_id": "train_day_0496",
     "day_index": 496,
+    "initial_glucose_mgdl": 109.0,
     "meals": [
       {
         "carbs_g": 60,
@@ -11433,6 +11930,7 @@
   {
     "day_id": "train_day_0497",
     "day_index": 497,
+    "initial_glucose_mgdl": 117.0,
     "meals": [
       {
         "carbs_g": 55,
@@ -11456,6 +11954,7 @@
   {
     "day_id": "train_day_0498",
     "day_index": 498,
+    "initial_glucose_mgdl": 103.0,
     "meals": [
       {
         "carbs_g": 40,
@@ -11479,6 +11978,7 @@
   {
     "day_id": "train_day_0499",
     "day_index": 499,
+    "initial_glucose_mgdl": 112.0,
     "meals": [
       {
         "carbs_g": 45,

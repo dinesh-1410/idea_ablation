@@ -7,7 +7,9 @@ plus one config file and one manifest:
   variable parameters from ``parameters.py``, fixed
   :class:`HovorkaConstants` for the rest).
 - ``meal_days_<split>.json``       -- one randomized 24h meal-day schedule
-  per record (breakfast / lunch / dinner on the 5-min control grid).
+  per record (breakfast / lunch / dinner on the 5-min control grid)
+  plus a per-day ``initial_glucose_mgdl`` (true plasma glucose at t=0,
+  *not* a CGM reading; sampled on the same per-day RNG as the meals).
 - ``<split>_patient_day_pairs.json`` -- full Cartesian product of the
   split's patients and meal-days, shuffled once with a fixed seed.
 - ``generation_config.json``       -- seeds, sizes, windows, carb ranges,
@@ -78,7 +80,7 @@ logger = logging.getLogger(__name__)
 # Constants and configuration
 # ---------------------------------------------------------------------------
 
-SCHEMA_VERSION = "1.0.0"
+SCHEMA_VERSION = "1.1.0"
 
 BASE_SEED = 20260503
 SEEDS: Dict[str, int] = {
@@ -112,6 +114,12 @@ MEAL_CARB_RANGES_G: Dict[str, Tuple[int, int]] = {
     "lunch":     (45, 90),
     "dinner":    (45, 100),
 }
+
+# Inclusive mg/dL bounds for the per-meal-day initial plasma glucose. This
+# is *true* simulator glucose at t=0, not a CGM reading; CGM/noise
+# modelling is intentionally deferred elsewhere in the codebase.
+INITIAL_GLUCOSE_RANGE_MGDL: Tuple[int, int] = (90, 140)
+INITIAL_GLUCOSE_GRID_MGDL: int = 1
 
 TIME_GRID_MIN = 5  # matches DEFAULT_DT_MIN in src/envs/hovorka_env.py
 CARB_GRID_G = 5
@@ -283,6 +291,9 @@ def _build_meal_day_record(
     day_index: int,
     seed: int,
     rng: np.random.Generator,
+    *,
+    initial_glucose_range_mgdl: Tuple[int, int] = INITIAL_GLUCOSE_RANGE_MGDL,
+    initial_glucose_grid_mgdl: int = INITIAL_GLUCOSE_GRID_MGDL,
 ) -> Dict[str, Any]:
     meals: List[Dict[str, Any]] = []
     for meal_name in ("breakfast", "lunch", "dinner"):
@@ -291,12 +302,20 @@ def _build_meal_day_record(
         time_min = _grid_choice(rng, t_lo, t_hi, TIME_GRID_MIN)
         carbs_g = _grid_choice(rng, c_lo, c_hi, CARB_GRID_G)
         meals.append({"meal_name": meal_name, "time_min": time_min, "carbs_g": carbs_g})
+    g_lo, g_hi = initial_glucose_range_mgdl
+    # Sample initial plasma glucose from the *same* per-day RNG so a fixed
+    # ``seed`` reproduces the entire meal-day record, including initial
+    # glucose, regardless of generation order.
+    initial_glucose_mgdl = float(
+        _grid_choice(rng, int(g_lo), int(g_hi), int(initial_glucose_grid_mgdl))
+    )
     return {
         "day_id": day_id,
         "split": split,
         "day_index": day_index,
         "seed": int(seed),
         "meals": meals,
+        "initial_glucose_mgdl": initial_glucose_mgdl,
     }
 
 
@@ -304,15 +323,35 @@ def generate_meal_days_for_split(
     split: str,
     n_meal_days: int,
     seed: int,
+    *,
+    initial_glucose_range_mgdl: Tuple[int, int] = INITIAL_GLUCOSE_RANGE_MGDL,
+    initial_glucose_grid_mgdl: int = INITIAL_GLUCOSE_GRID_MGDL,
 ) -> List[Dict[str, Any]]:
-    """Generate ``n_meal_days`` randomized meal-day schedules for one split."""
+    """Generate ``n_meal_days`` randomized meal-day schedules for one split.
+
+    Each record carries a per-day ``initial_glucose_mgdl`` sampled from
+    ``initial_glucose_range_mgdl`` (inclusive, on a
+    ``initial_glucose_grid_mgdl`` mg/dL grid) using the *same* per-day
+    RNG as the meals, so regeneration with the same seed yields a
+    byte-identical record (including initial glucose).
+    """
     child_seeds = derive_independent_seeds(seed, n_meal_days)
     pad = max(4, len(str(max(n_meal_days - 1, 0))))
     records: List[Dict[str, Any]] = []
     for idx, child_seed in enumerate(child_seeds):
         day_id = f"{split}_day_{idx:0{pad}d}"
         rng = np.random.default_rng(child_seed)
-        records.append(_build_meal_day_record(day_id, split, idx, child_seed, rng))
+        records.append(
+            _build_meal_day_record(
+                day_id,
+                split,
+                idx,
+                child_seed,
+                rng,
+                initial_glucose_range_mgdl=initial_glucose_range_mgdl,
+                initial_glucose_grid_mgdl=initial_glucose_grid_mgdl,
+            )
+        )
     return records
 
 
@@ -355,6 +394,8 @@ def build_generation_config(
     split_sizes: Dict[str, Dict[str, int]],
     *,
     timestamp_utc: Optional[str] = None,
+    initial_glucose_range_mgdl: Tuple[int, int] = INITIAL_GLUCOSE_RANGE_MGDL,
+    initial_glucose_grid_mgdl: int = INITIAL_GLUCOSE_GRID_MGDL,
 ) -> Dict[str, Any]:
     if timestamp_utc is None:
         timestamp_utc = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -366,6 +407,8 @@ def build_generation_config(
         "splits": split_sizes,
         "meal_windows_min": {k: list(v) for k, v in MEAL_WINDOWS_MIN.items()},
         "meal_carb_ranges_g": {k: list(v) for k, v in MEAL_CARB_RANGES_G.items()},
+        "initial_glucose_range_mgdl": list(initial_glucose_range_mgdl),
+        "initial_glucose_grid_mgdl": int(initial_glucose_grid_mgdl),
         "time_grid_min": TIME_GRID_MIN,
         "carb_grid_g": CARB_GRID_G,
         "epsilon": EPS,
@@ -434,6 +477,7 @@ def validate_all(
     *,
     table: Optional[Dict[str, HovorkaPopulationParameter]] = None,
     constants: Optional[HovorkaConstants] = None,
+    initial_glucose_range_mgdl: Tuple[int, int] = INITIAL_GLUCOSE_RANGE_MGDL,
 ) -> List[str]:
     """Run all validation checks; return a list of human-readable failures.
 
@@ -545,6 +589,25 @@ def validate_all(
                         f"meal_days[{split}].{r['day_id']}.{m['meal_name']}: "
                         f"carbs_g={c} not positive"
                     )
+            # Per-day initial plasma glucose (true G, not CGM).
+            if "initial_glucose_mgdl" not in r:
+                failures.append(
+                    f"meal_days[{split}].{r['day_id']}: missing "
+                    f"'initial_glucose_mgdl' field"
+                )
+            else:
+                g0 = r["initial_glucose_mgdl"]
+                g_lo, g_hi = initial_glucose_range_mgdl
+                if not isinstance(g0, (int, float)) or not math.isfinite(float(g0)):
+                    failures.append(
+                        f"meal_days[{split}].{r['day_id']}: "
+                        f"initial_glucose_mgdl={g0!r} is not a finite number"
+                    )
+                elif not (float(g_lo) <= float(g0) <= float(g_hi)):
+                    failures.append(
+                        f"meal_days[{split}].{r['day_id']}: "
+                        f"initial_glucose_mgdl={g0} outside [{g_lo}, {g_hi}]"
+                    )
     for i, a in enumerate(splits):
         for b in splits[i + 1:]:
             overlap = all_day_ids[a] & all_day_ids[b]
@@ -613,6 +676,8 @@ def generate_all(
     split_sizes: Optional[Dict[str, Dict[str, int]]] = None,
     timestamp_utc: Optional[str] = None,
     overwrite: bool = False,
+    initial_glucose_range_mgdl: Tuple[int, int] = INITIAL_GLUCOSE_RANGE_MGDL,
+    initial_glucose_grid_mgdl: int = INITIAL_GLUCOSE_GRID_MGDL,
 ) -> Dict[str, Any]:
     """Generate every artefact, validate, write to disk, return a summary.
 
@@ -635,7 +700,12 @@ def generate_all(
 
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    config = build_generation_config(split_sizes, timestamp_utc=timestamp_utc)
+    config = build_generation_config(
+        split_sizes,
+        timestamp_utc=timestamp_utc,
+        initial_glucose_range_mgdl=initial_glucose_range_mgdl,
+        initial_glucose_grid_mgdl=initial_glucose_grid_mgdl,
+    )
     _write_json(output_dir / CONFIG_FILENAME, config)
 
     table = get_population_parameter_table()
@@ -657,6 +727,8 @@ def generate_all(
             split=split,
             n_meal_days=sizes["n_meal_days"],
             seed=SEEDS[f"meal_days_{split}"],
+            initial_glucose_range_mgdl=initial_glucose_range_mgdl,
+            initial_glucose_grid_mgdl=initial_glucose_grid_mgdl,
         )
         pairs_by_split[split] = generate_patient_day_pairs(
             split=split,
@@ -672,6 +744,7 @@ def generate_all(
         split_sizes=split_sizes,
         table=table,
         constants=constants,
+        initial_glucose_range_mgdl=initial_glucose_range_mgdl,
     )
     if failures:
         for f in failures:

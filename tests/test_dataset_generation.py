@@ -21,6 +21,8 @@ from src.data.generate_datasets import (
     CARB_GRID_G,
     CONFIG_FILENAME,
     EPS,
+    INITIAL_GLUCOSE_GRID_MGDL,
+    INITIAL_GLUCOSE_RANGE_MGDL,
     MANIFEST_FILENAME,
     MEAL_CARB_RANGES_G,
     MEAL_WINDOWS_MIN,
@@ -31,8 +33,10 @@ from src.data.generate_datasets import (
     TIME_GRID_MIN,
     _sampleable_rows,
     generate_all,
+    generate_meal_days_for_split,
     lognormal_moments_from_actual,
     main as generate_datasets_main,
+    validate_all,
 )
 from src.data.loaders import (
     load_generation_config,
@@ -167,6 +171,107 @@ def test_meal_carbs_within_range_and_on_grid(generated_dir: Path) -> None:
                 assert lo <= m["carbs_g"] <= hi
                 assert m["carbs_g"] > 0
                 assert m["carbs_g"] % CARB_GRID_G == 0
+
+
+# ---------------------------------------------------------------------------
+# Per-meal-day initial plasma glucose (true G at t=0; not CGM)
+# ---------------------------------------------------------------------------
+
+def test_every_meal_day_has_initial_glucose(generated_dir: Path) -> None:
+    for split in SMALL_SPLIT_SIZES:
+        for r in load_meal_days(split, data_dir=generated_dir):
+            assert "initial_glucose_mgdl" in r, (
+                f"meal_days[{split}].{r['day_id']}: missing 'initial_glucose_mgdl'"
+            )
+            g0 = r["initial_glucose_mgdl"]
+            assert isinstance(g0, (int, float))
+            assert math.isfinite(float(g0))
+
+
+def test_initial_glucose_within_configured_range(generated_dir: Path) -> None:
+    g_lo, g_hi = INITIAL_GLUCOSE_RANGE_MGDL
+    for split in SMALL_SPLIT_SIZES:
+        for r in load_meal_days(split, data_dir=generated_dir):
+            g0 = float(r["initial_glucose_mgdl"])
+            assert g_lo <= g0 <= g_hi, (
+                f"meal_days[{split}].{r['day_id']}: initial_glucose_mgdl={g0} "
+                f"outside [{g_lo}, {g_hi}]"
+            )
+            # Must lie on the configured 1 mg/dL grid (relative to lo).
+            offset = g0 - g_lo
+            assert offset == pytest.approx(round(offset / INITIAL_GLUCOSE_GRID_MGDL)
+                                            * INITIAL_GLUCOSE_GRID_MGDL)
+
+
+def test_initial_glucose_regeneration_is_reproducible() -> None:
+    a = generate_meal_days_for_split(
+        split="train", n_meal_days=32, seed=SEEDS["meal_days_train"]
+    )
+    b = generate_meal_days_for_split(
+        split="train", n_meal_days=32, seed=SEEDS["meal_days_train"]
+    )
+    assert [r["initial_glucose_mgdl"] for r in a] == [
+        r["initial_glucose_mgdl"] for r in b
+    ]
+
+
+def test_initial_glucose_range_is_configurable() -> None:
+    custom_lo, custom_hi = 100, 105
+    days = generate_meal_days_for_split(
+        split="val",
+        n_meal_days=64,
+        seed=SEEDS["meal_days_val"],
+        initial_glucose_range_mgdl=(custom_lo, custom_hi),
+    )
+    for r in days:
+        g0 = float(r["initial_glucose_mgdl"])
+        assert custom_lo <= g0 <= custom_hi
+
+
+def test_validation_rejects_meal_day_missing_initial_glucose() -> None:
+    days = generate_meal_days_for_split(
+        split="train", n_meal_days=2, seed=SEEDS["meal_days_train"]
+    )
+    days[0].pop("initial_glucose_mgdl")
+    failures = validate_all(
+        patients_by_split={"train": [], "val": [], "test": []},
+        meal_days_by_split={"train": days, "val": [], "test": []},
+        pairs_by_split={"train": [], "val": [], "test": []},
+        split_sizes={
+            "train": {"n_patients": 0, "n_meal_days": len(days)},
+            "val":   {"n_patients": 0, "n_meal_days": 0},
+            "test":  {"n_patients": 0, "n_meal_days": 0},
+        },
+    )
+    assert any(
+        "missing 'initial_glucose_mgdl'" in f for f in failures
+    ), f"expected missing-field failure, got {failures}"
+
+
+def test_validation_rejects_meal_day_initial_glucose_out_of_range() -> None:
+    days = generate_meal_days_for_split(
+        split="train", n_meal_days=2, seed=SEEDS["meal_days_train"]
+    )
+    days[0]["initial_glucose_mgdl"] = float(INITIAL_GLUCOSE_RANGE_MGDL[1] + 50)
+    failures = validate_all(
+        patients_by_split={"train": [], "val": [], "test": []},
+        meal_days_by_split={"train": days, "val": [], "test": []},
+        pairs_by_split={"train": [], "val": [], "test": []},
+        split_sizes={
+            "train": {"n_patients": 0, "n_meal_days": len(days)},
+            "val":   {"n_patients": 0, "n_meal_days": 0},
+            "test":  {"n_patients": 0, "n_meal_days": 0},
+        },
+    )
+    assert any("initial_glucose_mgdl=" in f and "outside" in f for f in failures), (
+        f"expected out-of-range failure, got {failures}"
+    )
+
+
+def test_generation_config_records_initial_glucose_range(generated_dir: Path) -> None:
+    cfg = load_generation_config(data_dir=generated_dir)
+    assert cfg["initial_glucose_range_mgdl"] == list(INITIAL_GLUCOSE_RANGE_MGDL)
+    assert cfg["initial_glucose_grid_mgdl"] == INITIAL_GLUCOSE_GRID_MGDL
 
 
 # ---------------------------------------------------------------------------

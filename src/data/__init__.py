@@ -15,9 +15,11 @@ from __future__ import annotations
 
 from src.data.loaders import (
     DEFAULT_DATA_DIR,
+    initial_glucose_mgdl_from_record,
     load_meal_days,
     load_patient_day_pairs,
     load_patients,
+    meal_schedule_from_record,
 )
 
 __all__ = [
@@ -25,4 +27,6 @@ __all__ = [
     "load_patients",
     "load_meal_days",
     "load_patient_day_pairs",
+    "meal_schedule_from_record",
+    "initial_glucose_mgdl_from_record",
 ]
