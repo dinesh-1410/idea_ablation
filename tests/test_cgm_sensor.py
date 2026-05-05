@@ -45,7 +45,7 @@ def test_env_info_observed_matches_true_with_identity() -> None:
     obs, info = env.reset(seed=0)
     assert np.isfinite(info["glucose_mgdl"])
     assert info["observed_glucose_mgdl"] == info["glucose_mgdl"]
-    obs, _, _, _, info = env.step(np.array([1.0], dtype=np.float32))
+    obs, _, _, _, info = env.step(np.array([1.0, 0.0], dtype=np.float32))
     assert info["observed_glucose_mgdl"] == info["glucose_mgdl"]
 
 

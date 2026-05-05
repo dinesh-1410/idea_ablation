@@ -67,9 +67,11 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument("--steps", type=int, default=288)
     parser.add_argument("--action", type=float, default=1.0,
                         help="Basal multiplier in [0, 1.5].")
+    parser.add_argument("--micro-bolus", type=float, default=0.0,
+                        help="Per-step micro-bolus dose in U (0..0.20).")
     parser.add_argument("--random-action", action="store_true",
-                        help="Use uniform-random actions in [0, 1.5] instead "
-                             "of the fixed --action value.")
+                        help="Use uniform-random actions in [0, 1.5] x "
+                             "[0, 0.20] instead of the fixed values.")
     args = parser.parse_args(argv)
 
     meals = MealSchedule.from_iterable([
@@ -91,11 +93,13 @@ def main(argv: List[str] | None = None) -> int:
     total_reward = 0.0
     for k in range(args.steps):
         if args.random_action:
-            a = float(rng.uniform(0.0, 1.5))
+            a_basal = float(rng.uniform(0.0, 1.5))
+            a_bolus = float(rng.uniform(0.0, 0.20))
         else:
-            a = float(np.clip(args.action, 0.0, 1.5))
+            a_basal = float(np.clip(args.action, 0.0, 1.5))
+            a_bolus = float(np.clip(args.micro_bolus, 0.0, 0.20))
         obs, reward, terminated, truncated, info = env.step(
-            np.array([a], dtype=np.float32)
+            np.array([a_basal, a_bolus], dtype=np.float32)
         )
         total_reward += reward
         if terminated or truncated:
@@ -109,7 +113,10 @@ def main(argv: List[str] | None = None) -> int:
 
     logger.info("cumulative reward = %.3f", total_reward)
     trace = env.get_trace()
-    title = f"Gym rollout (action={args.action}, seed={args.seed})"
+    title = (
+        f"Gym rollout (basal_mult={args.action}, "
+        f"bolus={args.micro_bolus} U, seed={args.seed})"
+    )
     _plot(trace, Path(args.out), title)
     env.close()
     return 0

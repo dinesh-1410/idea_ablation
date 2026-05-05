@@ -55,6 +55,8 @@ class IOBShieldDecision:
     projected_iob_after_clip: float
     cap_hit: bool
     reason: str = ""
+    candidate_micro_bolus_u: float = 0.0
+    clipped_micro_bolus_u: float = 0.0
 
     def to_dict(self) -> dict:
         return {
@@ -65,6 +67,8 @@ class IOBShieldDecision:
             "projected_iob_after_clip": float(self.projected_iob_after_clip),
             "cap_hit": bool(self.cap_hit),
             "reason": self.reason,
+            "candidate_micro_bolus_u": float(self.candidate_micro_bolus_u),
+            "clipped_micro_bolus_u": float(self.clipped_micro_bolus_u),
         }
 
 
@@ -210,6 +214,111 @@ class IOBSafetyShield:
             projected_iob_after_clip=projected_after,
             cap_hit=True,
             reason="positive_iob_cap",
+        )
+        self.decisions.append(decision)
+        return decision
+
+    def clip_action(
+        self,
+        candidate_basal_u_per_h: float,
+        candidate_micro_bolus_u: float,
+        current_time_min: float,
+        dt_min: float,
+        events: Sequence[dict],
+    ) -> IOBShieldDecision:
+        """Clip a 2-D ``(basal_u_per_h, micro_bolus_u)`` action under the IOB cap.
+
+        The combined effect of the candidate basal-deviation event and
+        the candidate micro-bolus is projected forward one ``dt_min``
+        window. If ``max(0, projected_iob)`` exceeds
+        :attr:`max_positive_net_iob_u`, the bolus is removed first and
+        the basal is then reduced as in :meth:`clip_basal`. This
+        matches the spec: "the safety shield should use
+        projected_positive_iob = max(0, projected_iob_after_candidate_action)
+        and clip/reject the candidate insulin action".
+
+        Negative net IOB never triggers a clip.
+        """
+        if candidate_basal_u_per_h < 0.0 or not math.isfinite(
+            candidate_basal_u_per_h
+        ):
+            raise ValueError(
+                "candidate_basal_u_per_h must be a non-negative finite number, "
+                f"got {candidate_basal_u_per_h!r}"
+            )
+        if candidate_micro_bolus_u < 0.0 or not math.isfinite(
+            candidate_micro_bolus_u
+        ):
+            raise ValueError(
+                "candidate_micro_bolus_u must be a non-negative finite number, "
+                f"got {candidate_micro_bolus_u!r}"
+            )
+        if dt_min <= 0.0 or not math.isfinite(dt_min):
+            raise ValueError(f"dt_min must be > 0, got {dt_min!r}")
+
+        pre = compute_total_iob(events, current_time_min)["iob"]
+        delta_basal = basal_deviation_to_event(
+            candidate_basal_u_per_h,
+            dt_min,
+            scheduled_basal_ref_u_per_hr=self.scheduled_basal_ref_u_per_h,
+        )
+        # Both the new basal-deviation event and the candidate micro-bolus
+        # are inserted at age 0; iob_fraction(0) == 1 makes the projection
+        # exactly linear in their unit values.
+        projected = pre + delta_basal + float(candidate_micro_bolus_u)
+
+        cap = float(self.max_positive_net_iob_u)
+        if max(0.0, projected) <= cap:
+            decision = IOBShieldDecision(
+                candidate_u_per_h=float(candidate_basal_u_per_h),
+                clipped_u_per_h=float(candidate_basal_u_per_h),
+                pre_action_iob=pre,
+                projected_iob=projected,
+                projected_iob_after_clip=projected,
+                cap_hit=False,
+                reason="under_cap",
+                candidate_micro_bolus_u=float(candidate_micro_bolus_u),
+                clipped_micro_bolus_u=float(candidate_micro_bolus_u),
+            )
+            self.decisions.append(decision)
+            return decision
+
+        # 1) Drop the bolus first (bigger marginal IOB per U than basal
+        #    over a single dt window).
+        clipped_bolus = 0.0
+        projected_after_bolus_drop = pre + delta_basal
+        if max(0.0, projected_after_bolus_drop) <= cap:
+            # Bolus alone caused the violation; partially restore it.
+            allowed = cap - (pre + delta_basal)
+            clipped_bolus = max(0.0, min(float(candidate_micro_bolus_u), allowed))
+            sched = float(self.scheduled_basal_ref_u_per_h)
+            clipped_basal = float(candidate_basal_u_per_h)
+            projected_after_clip = pre + delta_basal + clipped_bolus
+        else:
+            # Bolus dropped, basal still over cap -> clip basal too.
+            sched = float(self.scheduled_basal_ref_u_per_h)
+            max_basal = sched + ((cap - pre) * 60.0 / float(dt_min))
+            clipped_basal = max(
+                self.min_basal_u_per_h,
+                min(float(candidate_basal_u_per_h), max_basal),
+            )
+            new_delta = basal_deviation_to_event(
+                clipped_basal,
+                dt_min,
+                scheduled_basal_ref_u_per_hr=sched,
+            )
+            projected_after_clip = pre + new_delta
+
+        decision = IOBShieldDecision(
+            candidate_u_per_h=float(candidate_basal_u_per_h),
+            clipped_u_per_h=float(clipped_basal),
+            pre_action_iob=pre,
+            projected_iob=projected,
+            projected_iob_after_clip=float(projected_after_clip),
+            cap_hit=True,
+            reason="positive_iob_cap",
+            candidate_micro_bolus_u=float(candidate_micro_bolus_u),
+            clipped_micro_bolus_u=float(clipped_bolus),
         )
         self.decisions.append(decision)
         return decision

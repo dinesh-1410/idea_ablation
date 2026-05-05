@@ -16,18 +16,16 @@ from src.envs.vector_env import (
 def test_gym_env_24h():
     """AC 7: env must support at least 288 steps (24 h at 5 min).
 
-    We use a conservative basal of 0.4 U/h, which is near the fasting
-    equilibrium for the nominal patient. This keeps the 24-hour
-    basal-only trajectory inside the safety band so the env neither
-    terminates early on catastrophic glucose nor needs the calibration
-    JSON to exist.
+    Using a basal multiplier of ~1.0 -> ~0.38 U/h, near the fasting
+    equilibrium for the nominal patient, keeps the basal-only
+    trajectory inside the safety band for the full 24 h.
     """
     env = HovorkaGymEnv(
         conservative_basal_u_per_h=0.4,
         max_episode_steps=288,
     )
     obs, info = env.reset(seed=0)
-    assert obs.shape == (4,)
+    assert obs.shape == (14,)
     assert "observed_glucose_mgdl" in info
     assert info["observed_glucose_mgdl"] == info["glucose_mgdl"]
 
@@ -35,7 +33,7 @@ def test_gym_env_24h():
     truncated = False
     terminated = False
     for _ in range(288):
-        action = np.array([1.0], dtype=np.float32)
+        action = np.array([1.0, 0.0], dtype=np.float32)
         obs, reward, terminated, truncated, info = env.step(action)
         n_completed += 1
         if terminated or truncated:
@@ -60,7 +58,7 @@ def test_gym_env_obs_finite():
     obs, _ = env.reset(seed=42)
     assert np.all(np.isfinite(obs))
     for _ in range(20):
-        obs, _, _, _, _ = env.step(np.array([1.0], dtype=np.float32))
+        obs, _, _, _, _ = env.step(np.array([1.0, 0.0], dtype=np.float32))
         assert np.all(np.isfinite(obs))
 
 
@@ -78,7 +76,7 @@ def test_gym_env_meal_through_options():
     g_peak = g0
     for _ in range(96):
         obs, _, terminated, truncated, info = env.step(
-            np.array([1.0], dtype=np.float32)
+            np.array([1.0, 0.0], dtype=np.float32)
         )
         g_peak = max(g_peak, info["glucose_mgdl"])
         if terminated or truncated:
@@ -98,7 +96,7 @@ def test_make_hovorka_env_thunk_isolation():
     obs1, _ = env1.reset(seed=1)
     obs2, _ = env2.reset(seed=2)
     # Step env1 only and confirm env2 untouched.
-    env1.step(np.array([1.5], dtype=np.float32))
+    env1.step(np.array([1.5, 0.0], dtype=np.float32))
     trace1 = env1.get_trace()
     trace2 = env2.get_trace()
     assert len(trace1["glucose_mgdl"]) > len(trace2["glucose_mgdl"])
@@ -122,11 +120,13 @@ def test_vectorized_env_runs(async_env: bool):
     )
     try:
         obs, info = venv.reset(seed=0)
-        assert obs.shape == (4, 4)
+        assert obs.shape == (4, 14)
         for _ in range(8):
-            actions = np.ones((4, 1), dtype=np.float32)
+            actions = np.tile(
+                np.array([1.0, 0.0], dtype=np.float32), (4, 1)
+            )
             obs, rewards, terminated, truncated, info = venv.step(actions)
-            assert obs.shape == (4, 4)
+            assert obs.shape == (4, 14)
             assert rewards.shape == (4,)
             assert np.all(np.isfinite(obs))
     finally:
@@ -149,8 +149,10 @@ def test_vectorized_env_factory_can_make_16():
     )
     try:
         obs, _ = venv.reset(seed=0)
-        assert obs.shape == (16, 4)
-        actions = np.full((16, 1), 1.0, dtype=np.float32)
+        assert obs.shape == (16, 14)
+        actions = np.tile(
+            np.array([1.0, 0.0], dtype=np.float32), (16, 1)
+        )
         venv.step(actions)
     finally:
         venv.close()

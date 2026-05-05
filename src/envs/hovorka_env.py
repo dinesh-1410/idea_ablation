@@ -1,30 +1,41 @@
 """Gymnasium-compatible environment wrapping the Hovorka simulator.
 
-The simulator core is body-weight normalised (per-kg). This env is
-the *boundary* between clinical units (U/h, mg/dL) and the per-kg
-model units. A single ``body_weight_kg`` attribute (default 70 kg, the
-conventional reference adult) is used for insulin-rate conversions and
-to keep clinical-side traces / info consistent with per-kg internals.
+Action / observation spec
+-------------------------
+The agreed RL spec (constants in :mod:`src.envs.rl_spec`):
 
-The action is interpreted as a *basal multiplier* in [0, 1.5] applied
-to the project-level conservative nominal basal (U/h). Observations
-are normalised glucose (mg/dL), normalised last basal (U/h), and a
-sin/cos encoding of time of day. The reward is a clinically-motivated
-placeholder; it is intentionally modular and can be swapped out from
-outside the env (``reward_fn`` constructor argument) without touching
-the env body.
+* **Action** is 2-D ``[basal_multiplier, micro_bolus_u]`` clipped to
+  ``[0, BASAL_MULTIPLIER_MAX] x [0, MICRO_BOLUS_MAX_U]``. The basal
+  multiplier scales the project nominal scheduled basal
+  (~0.38 U/h equilibrium); the micro-bolus is a per-step bolus in U.
+  The raw action is passed through an optional safety shield
+  (:class:`src.controllers.safety_shield.IOBSafetyShield`) before being
+  delivered to the simulator. The simulator receives the *delivered*
+  insulin, never the raw action.
+* **Observation** is a flat 14-D float32 vector (see
+  :data:`src.envs.rl_spec.OBSERVATION_FIELDS` for the exact order).
+  Hidden Hovorka states (``Q1, Q2, S1, S2, I, x1, x2, x3, D1, D2``)
+  are *not* exposed. Future meal information, patient ID, and CGM
+  noise variables are also intentionally excluded.
+
+Body weight enters the system only at this boundary layer (default
+70 kg) for clinical <-> per-kg unit conversions. The simulator core
+itself is body-weight agnostic.
 
 This module:
-    - Loads the project nominal *per-kg* basal from
-      ``artifacts/nominal_basal.json`` (key
-      ``conservative_basal_u_per_kg_h``) and multiplies by
-      ``body_weight_kg`` to expose a clinical U/h. Falls back to a
-      hard-coded conservative U/h value (0.7 U/h) with a logging
-      warning if the artifact is missing or malformed.
+    - Loads ``conservative_basal_u_per_kg_h`` and
+      ``equilibrium_basal_u_per_kg_h`` from
+      ``artifacts/nominal_basal.json`` and multiplies by
+      ``body_weight_kg`` to recover clinical U/h. Falls back to
+      documented values with a logging warning if the artifact is
+      missing or malformed.
     - Does *not* personalise basal per patient -- per project decision.
     - Is import-light enough to be safely used in
       ``gym.vector.AsyncVectorEnv``: no global state, no shared file
       handles, deterministic seeding via ``np.random.default_rng``.
+
+Disclaimer: academic simulation-only research code; not a medical
+device.
 """
 from __future__ import annotations
 
@@ -32,7 +43,7 @@ import json
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -53,11 +64,39 @@ from src.envs.hovorka_model import (
     simulate_step,
 )
 from src.envs.cgm_sensor import IdentityObservationLayer, ObservationLayer
+from src.envs.insulin import BolusEvent, make_insulin_input_fn
 from src.envs.meals import MealEvent, MealSchedule
-from src.envs.parameters import HovorkaPatientParams, get_nominal_patient_params
+from src.envs.parameters import (
+    HovorkaPatientParams,
+    get_nominal_patient_params,
+    get_population_parameter_table,
+)
 from src.envs.patient_profiles import (
     DEFAULT_FASTING_GLUCOSE_MGDL,
     build_fasting_state,
+)
+from src.envs.reward import compute_reward
+from src.envs.rl_spec import (
+    BASAL_MULTIPLIER_MAX,
+    BASAL_MULTIPLIER_MIN,
+    CONTROL_INTERVAL_MIN,
+    DAY_LENGTH_MIN,
+    GLUCOSE_DELTA_NORM_CLIP,
+    GLUCOSE_DELTA_SCALE_MGDL,
+    GLUCOSE_NORM_CLIP,
+    GLUCOSE_SCALE_MGDL,
+    GLUCOSE_TARGET_MGDL,
+    INITIAL_POLICY_BASAL_MULTIPLIER,
+    INITIAL_POLICY_MICRO_BOLUS_U,
+    IOB_NORM_CLIP,
+    MEAL_ACTIVE_WINDOW_MIN,
+    MEAL_CARBS_NORM_CLIP,
+    MEAL_CARBS_SCALE_G,
+    MICRO_BOLUS_MAX_U,
+    MICRO_BOLUS_MIN_U,
+    OBSERVATION_DIM,
+    OBSERVATION_FIELDS,
+    SCHEDULED_BASAL_U_PER_HR,
 )
 from src.envs.safety import (
     CATASTROPHIC_HIGH_MGDL,
@@ -73,7 +112,11 @@ from src.safety.iob import (
     prune_expired_events,
     update_iob_events_from_basal,
 )
-from src.utils.units import mmol_l_to_mgdl, u_per_h_to_mu_per_min
+from src.utils.units import (
+    MMOL_PER_G_GLUCOSE,
+    mmol_l_to_mgdl,
+    u_per_h_to_mu_per_min,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +125,7 @@ logger = logging.getLogger(__name__)
 # Defaults
 # ---------------------------------------------------------------------------
 
-DEFAULT_DT_MIN: float = 5.0
+DEFAULT_DT_MIN: float = CONTROL_INTERVAL_MIN
 DEFAULT_MAX_EPISODE_STEPS: int = 288  # 24 h at 5 min
 DEFAULT_FALLBACK_BASAL_U_PER_H: float = 0.7
 DEFAULT_BASAL_JSON_PATH: str = "artifacts/nominal_basal.json"
@@ -92,57 +135,32 @@ between clinical (U/h, grams) and per-kg model units. Conventional
 reference adult (ICRP-89-style); the simulator core itself is
 body-weight agnostic."""
 
-# Normalisation constants for observations.
-OBS_GLUCOSE_NORM_MGDL: float = 200.0
-OBS_INSULIN_NORM_U_PER_H: float = 3.0
+# Patient parameter z-score reference (mean / std of the actual
+# lognormal-distributed values, taken directly from the population
+# table -- see :mod:`src.envs.parameters`. NOT the underlying-normal
+# moments). Used to build obs[9..13].
+_PATIENT_PARAM_FIELDS: Tuple[str, str, str, str, str] = (
+    "SIT", "SID", "SIE", "F01_mmol_per_kg_min", "EGP0_mmol_per_kg_min",
+)
 
 
-# ---------------------------------------------------------------------------
-# Reward
-# ---------------------------------------------------------------------------
-
-@dataclass
-class RewardConfig:
-    """Tunable parameters for ``default_reward_fn``."""
-
-    target_low_mgdl: float = 70.0
-    target_high_mgdl: float = 180.0
-    severe_low_mgdl: float = 54.0
-    range_penalty_per_mgdl: float = 0.01
-    severe_low_bonus_penalty: float = 5.0
-    insulin_penalty_per_u_per_h: float = 0.05
-    catastrophic_penalty: float = 100.0
-
-
-def default_reward_fn(
-    glucose_mgdl: float,
-    insulin_u_per_h: float,
-    safety_flags: SafetyFlags,
-    config: RewardConfig,
-) -> float:
-    """Clinically-motivated placeholder reward.
-
-    Sign convention: rewards are non-positive. Time-in-range gives 0;
-    everything else accumulates negative penalties.
-    """
-    if safety_flags.glucose_catastrophic or not safety_flags.solver_success:
-        return -config.catastrophic_penalty
-
-    reward = 0.0
-    if glucose_mgdl < config.target_low_mgdl:
-        reward -= config.range_penalty_per_mgdl * (config.target_low_mgdl - glucose_mgdl)
-    elif glucose_mgdl > config.target_high_mgdl:
-        reward -= config.range_penalty_per_mgdl * (glucose_mgdl - config.target_high_mgdl)
-
-    if glucose_mgdl < config.severe_low_mgdl:
-        reward -= config.severe_low_bonus_penalty * (config.severe_low_mgdl - glucose_mgdl)
-
-    reward -= config.insulin_penalty_per_u_per_h * max(insulin_u_per_h, 0.0)
-
-    return float(reward)
-
-
-RewardFn = Callable[[float, float, SafetyFlags, RewardConfig], float]
+def _patient_param_z_reference() -> Tuple[Tuple[str, ...], np.ndarray, np.ndarray]:
+    """Return ``(field_names, means, stds)`` for the five obs patient params."""
+    table = get_population_parameter_table()
+    means = np.array(
+        [float(table[name].mean) for name in _PATIENT_PARAM_FIELDS],
+        dtype=np.float64,
+    )
+    stds = np.array(
+        [float(table[name].std) for name in _PATIENT_PARAM_FIELDS],
+        dtype=np.float64,
+    )
+    if not np.all(stds > 0.0):
+        raise RuntimeError(
+            "Patient-parameter std must be positive for z-score "
+            f"normalisation; got {dict(zip(_PATIENT_PARAM_FIELDS, stds))}"
+        )
+    return _PATIENT_PARAM_FIELDS, means, stds
 
 
 # ---------------------------------------------------------------------------
@@ -296,9 +314,10 @@ class HovorkaGymEnv(gym.Env):
         ``Q1 = mgdl_to_mmol_l(G) * VG`` inside
         :func:`src.envs.patient_profiles.build_fasting_state`; it is not
         a CGM reading.
-    reward_fn / reward_config
-        Modular reward injection. Defaults to
-        :func:`default_reward_fn` with :class:`RewardConfig`.
+    reward
+        Pure penalty cost from :mod:`src.envs.reward` using true simulator
+        glucose and delivered actions (not CGM). Terminal clinical or
+        numerical failure adds a shared penalty and ends the episode.
     solver_config
         Override the ``SolverConfig`` used by ``simulate_step``.
     debug_solver
@@ -322,8 +341,6 @@ class HovorkaGymEnv(gym.Env):
         dt_min: float = DEFAULT_DT_MIN,
         max_episode_steps: int = DEFAULT_MAX_EPISODE_STEPS,
         initial_glucose_mgdl: float = DEFAULT_FASTING_GLUCOSE_MGDL,
-        reward_fn: Optional[RewardFn] = None,
-        reward_config: Optional[RewardConfig] = None,
         solver_config: Optional[SolverConfig] = None,
         debug_solver: bool = False,
         observation_layer: Optional[ObservationLayer] = None,
@@ -345,8 +362,6 @@ class HovorkaGymEnv(gym.Env):
         self._initial_glucose_mgdl = float(initial_glucose_mgdl)
         self._solver_config = solver_config if solver_config is not None else SolverConfig()
         self._debug_solver = bool(debug_solver)
-        self._reward_fn = reward_fn if reward_fn is not None else default_reward_fn
-        self._reward_config = reward_config if reward_config is not None else RewardConfig()
         self._observation_layer: ObservationLayer = (
             observation_layer
             if observation_layer is not None
@@ -375,18 +390,44 @@ class HovorkaGymEnv(gym.Env):
         self._equilibrium_basal_u_per_h = equilibrium
         self._equilibrium_basal_source = eq_source
 
+        # Action: [basal_multiplier, micro_bolus_u]. Both clipped to
+        # [low, high] before reaching the safety shield.
         self.action_space = spaces.Box(
-            low=np.array([0.0], dtype=np.float32),
-            high=np.array([1.5], dtype=np.float32),
-            shape=(1,),
+            low=np.array(
+                [BASAL_MULTIPLIER_MIN, MICRO_BOLUS_MIN_U], dtype=np.float32
+            ),
+            high=np.array(
+                [BASAL_MULTIPLIER_MAX, MICRO_BOLUS_MAX_U], dtype=np.float32
+            ),
             dtype=np.float32,
         )
+        # Observation: flat 14-D float32 vector. Bounds left at +/-inf
+        # because individual fields are clipped to their own ranges
+        # inside ``_get_observation``; the loose Box bounds keep
+        # downstream framework code (e.g. SB3) happy without
+        # double-clipping.
         self.observation_space = spaces.Box(
-            low=np.array([-5.0, -5.0, -1.0, -1.0], dtype=np.float32),
-            high=np.array([5.0, 5.0, 1.0, 1.0], dtype=np.float32),
-            shape=(4,),
+            low=-np.inf,
+            high=np.inf,
+            shape=(OBSERVATION_DIM,),
             dtype=np.float32,
         )
+
+        # Cached patient-parameter z-score reference (means/stds of
+        # the actual lognormal distribution in parameters.py).
+        (
+            self._patient_param_field_names,
+            self._patient_param_means,
+            self._patient_param_stds,
+        ) = _patient_param_z_reference()
+
+        # Reward / termination bookkeeping (set in reset(); see
+        # :mod:`src.envs.reward`).
+        self.prev_basal_multiplier: float = float(
+            INITIAL_POLICY_BASAL_MULTIPLIER
+        )
+        self.prev_micro_bolus_u: float = float(INITIAL_POLICY_MICRO_BOLUS_U)
+        self.consecutive_below_54_steps: int = 0
 
         # Per-episode mutable state (set in reset())
         self._patient_params: HovorkaPatientParams = self._default_patient_params
@@ -398,12 +439,33 @@ class HovorkaGymEnv(gym.Env):
         self._trace: HovorkaTrace = HovorkaTrace()
         self._np_random: np.random.Generator = np.random.default_rng()
 
+        # Previous-action / previous-glucose features used by the
+        # observation. Populated in reset(); see the spec module for
+        # initial values.
+        self._previous_glucose_mgdl: Optional[float] = None
+        self._previous_delivered_basal_multiplier: float = (
+            INITIAL_POLICY_BASAL_MULTIPLIER
+        )
+        self._previous_delivered_micro_bolus_u: float = (
+            INITIAL_POLICY_MICRO_BOLUS_U
+        )
+        # Fixed reference used for the basal-multiplier -> U/h scaling
+        # *and* for the IOB scheduled-basal reference. Defaults to the
+        # documented constant; reset() overrides it with the calibrated
+        # equilibrium basal so we don't duplicate values.
+        self._scheduled_basal_u_per_h: float = float(SCHEDULED_BASAL_U_PER_HR)
+
         # OpenAPS-style IOB event log; populated incrementally by step().
         # Stored in absolute episode time so the bookkeeping is robust
         # to a non-zero start time and to event pruning.
         self._iob_events: List[InsulinEvent] = []
         self._safety_shield: Optional[Any] = safety_shield
         self._last_shield_decision: Optional[Dict[str, Any]] = None
+        # IOB normalisation reference for obs[2]. Re-uses the shield's
+        # positive-IOB cap if available, falling back to the
+        # documented project default. Updated whenever the shield is
+        # (re)attached via :meth:`set_safety_shield`.
+        self._iob_norm_reference_u: float = self._derive_iob_norm_reference_u()
 
     # ---- properties --------------------------------------------------------
 
@@ -460,11 +522,31 @@ class HovorkaGymEnv(gym.Env):
     def set_safety_shield(self, shield: Optional[Any]) -> None:
         """Attach (or detach with ``None``) an :class:`IOBSafetyShield`.
 
-        When set, :meth:`step` calls ``shield.clip_basal(...)`` on every
-        candidate insulin command before integrating the ODE. The
-        clipped basal is what actually gets delivered.
+        When set, :meth:`step` calls ``shield.clip_action(...)`` on
+        every candidate insulin command before integrating the ODE.
+        The clipped (basal, micro-bolus) pair is what actually gets
+        delivered.
         """
         self._safety_shield = shield
+        self._iob_norm_reference_u = self._derive_iob_norm_reference_u()
+
+    def _derive_iob_norm_reference_u(self) -> float:
+        """Pick the IOB normalisation scale (single source of truth).
+
+        Prefers the attached shield's ``max_positive_net_iob_u`` so we
+        never duplicate the constant. Falls back to the IOB module's
+        documented default (6 U) if no shield is attached.
+        """
+        from src.controllers.safety_shield import (
+            DEFAULT_MAX_POSITIVE_NET_IOB_U,
+        )
+
+        shield = self._safety_shield
+        if shield is not None:
+            cap = getattr(shield, "max_positive_net_iob_u", None)
+            if cap is not None and float(cap) > 0.0:
+                return float(cap)
+        return float(DEFAULT_MAX_POSITIVE_NET_IOB_U)
 
     def add_insulin_event(
         self,
@@ -513,7 +595,30 @@ class HovorkaGymEnv(gym.Env):
         self._meal_schedule = meal_schedule
         self._t_min = 0.0
         self._step_idx = 0
-        self._last_insulin_u_per_h = self._conservative_basal_u_per_h
+        # Placeholder previous-action features for obs[3,4] on the *first*
+        # observation only (no step has run yet). These are NOT applied as
+        # a pump command: ``step()`` always uses the agent's action.
+        # INITIAL_POLICY_* matches :mod:`src.envs.rl_spec`.
+        self._previous_delivered_basal_multiplier = float(
+            INITIAL_POLICY_BASAL_MULTIPLIER
+        )
+        self._previous_delivered_micro_bolus_u = float(
+            INITIAL_POLICY_MICRO_BOLUS_U
+        )
+        self.prev_basal_multiplier = float(INITIAL_POLICY_BASAL_MULTIPLIER)
+        self.prev_micro_bolus_u = float(INITIAL_POLICY_MICRO_BOLUS_U)
+        self.consecutive_below_54_steps = 0
+        # Scheduled-basal reference used by both the action scaling and
+        # the IOB shield. Use the calibrated equilibrium basal when
+        # available so we don't duplicate the constant.
+        self._scheduled_basal_u_per_h = float(self._equilibrium_basal_u_per_h)
+        # Trace / diagnostic insulin rate at t=0 aligned with obs[3]
+        # (previous basal multiplier); still not a substitute for the
+        # first ``step()`` action.
+        self._last_insulin_u_per_h = (
+            self._previous_delivered_basal_multiplier
+            * self._scheduled_basal_u_per_h
+        )
         self._observation_layer.reset(seed=seed)
         self._iob_events = []
         self._last_shield_decision = None
@@ -535,17 +640,29 @@ class HovorkaGymEnv(gym.Env):
         observed_glucose_mgdl = self._observation_layer.observe_glucose_mgdl(
             glucose_mgdl, t_min=self._t_min
         )
+        # Reset glucose-delta reference: at t=0 the delta is defined
+        # to be 0 (no previous step).
+        # Plasma glucose after fasting init; ``G = Q1 / VG`` matches
+        # ``initial_glucose_mgdl`` from ``build_fasting_state``. Used for
+        # obs[0] (glucose_norm) and obs[1]=0 (delta vs same value).
+        self._previous_glucose_mgdl = glucose_mgdl
         self._append_trace(
             glucose_mgdl=glucose_mgdl,
             insulin_u_per_h=self._last_insulin_u_per_h,
             latest_meal_dg_mmol_per_kg=self._latest_meal_dg_mmol_per_kg(self._t_min),
         )
 
+        latest_meal_carbs_g, time_since_latest_meal_min = (
+            self._get_latest_active_meal_info()
+        )
+        iob_summary = self.current_iob_summary()
         info = {
             "glucose_mgdl": glucose_mgdl,
             "observed_glucose_mgdl": observed_glucose_mgdl,
             "insulin_u_per_h": self._last_insulin_u_per_h,
             "latest_meal_dg_mmol_per_kg": self._latest_meal_dg_mmol_per_kg(self._t_min),
+            "latest_meal_carbs_g": latest_meal_carbs_g,
+            "time_since_latest_meal_min": time_since_latest_meal_min,
             "solver_success": True,
             "safety_flags": SafetyFlags().to_dict(),
             "state_raw": self._state.copy(),
@@ -553,43 +670,73 @@ class HovorkaGymEnv(gym.Env):
             "conservative_basal_u_per_h": self._conservative_basal_u_per_h,
             "equilibrium_basal_u_per_h": self._equilibrium_basal_u_per_h,
             "equilibrium_basal_source": self._equilibrium_basal_source,
+            "scheduled_basal_u_per_h": self._scheduled_basal_u_per_h,
             "body_weight_kg": self._body_weight_kg,
-            "iob": self.current_iob_summary(),
+            "iob": iob_summary,
+            "iob_u": iob_summary["iob"],
+            "previous_delivered_basal_multiplier": (
+                self._previous_delivered_basal_multiplier
+            ),
+            "previous_delivered_micro_bolus_u": (
+                self._previous_delivered_micro_bolus_u
+            ),
         }
-        return (
-            self._build_observation(observed_glucose_mgdl, self._last_insulin_u_per_h),
-            info,
-        )
+        return self._get_observation(observed_glucose_mgdl), info
 
     def step(
         self, action: np.ndarray
     ) -> Tuple[np.ndarray, float, bool, bool, Dict[str, Any]]:
+        # ---- Action validation + clipping ----------------------------------
         action_arr = np.asarray(action, dtype=np.float32).reshape(-1)
-        if action_arr.size != 1:
+        if action_arr.size != 2:
             raise ValueError(
-                f"Action must have shape (1,), got {action_arr.shape}"
+                f"Action must have shape (2,) [basal_multiplier, micro_bolus_u], "
+                f"got {action_arr.shape}"
             )
-        action_clipped = float(np.clip(action_arr[0], 0.0, 1.5))
-        candidate_u_per_h = max(
-            self._conservative_basal_u_per_h * action_clipped, 0.0
+        action_arr = np.clip(
+            action_arr,
+            self.action_space.low,
+            self.action_space.high,
+        )
+        raw_basal_multiplier = float(action_arr[0])
+        raw_micro_bolus_u = float(action_arr[1])
+
+        candidate_basal_u_per_h = max(
+            raw_basal_multiplier * self._scheduled_basal_u_per_h, 0.0
         )
 
-        # If a safety shield is attached, project IOB *before* the new
-        # basal-deviation event is committed and clip the candidate
-        # accordingly. The IOB calculator is independent of the
-        # controller and only cares about the event log + current time.
+        # ---- Safety shield (optional) --------------------------------------
+        # Project IOB *before* committing any new event and clip the
+        # candidate (basal, micro-bolus) accordingly. The IOB calculator
+        # is independent of the controller; it only cares about the
+        # event log + current time.
         if self._safety_shield is not None:
-            decision = self._safety_shield.clip_basal(
-                candidate_u_per_h=candidate_u_per_h,
+            decision = self._safety_shield.clip_action(
+                candidate_basal_u_per_h=candidate_basal_u_per_h,
+                candidate_micro_bolus_u=raw_micro_bolus_u,
                 current_time_min=self._t_min,
                 dt_min=self._dt_min,
                 events=self._iob_events,
             )
             insulin_u_per_h = float(decision.clipped_u_per_h)
+            delivered_micro_bolus_u = float(decision.clipped_micro_bolus_u)
             self._last_shield_decision = decision.to_dict()
         else:
-            insulin_u_per_h = candidate_u_per_h
+            insulin_u_per_h = candidate_basal_u_per_h
+            delivered_micro_bolus_u = raw_micro_bolus_u
             self._last_shield_decision = None
+
+        delivered_basal_multiplier = (
+            insulin_u_per_h / self._scheduled_basal_u_per_h
+            if self._scheduled_basal_u_per_h > 0.0
+            else 0.0
+        )
+        basal_units_this_step = insulin_u_per_h * (
+            float(self._dt_min) / 60.0
+        )
+        total_insulin_u_this_step = (
+            basal_units_this_step + delivered_micro_bolus_u
+        )
 
         # Build per-step input closures. Time is shifted to start at 0
         # for solve_ivp; meal lookup uses a t-offset.
@@ -597,14 +744,19 @@ class HovorkaGymEnv(gym.Env):
         meal_schedule = self._meal_schedule
         body_weight_kg = self._body_weight_kg
 
-        # Convert clinical U/h basal -> per-kg mU/(kg*min) for the ODE.
-        # Basal-only at the env layer (no env-level boluses for now).
-        insulin_mu_per_kg_min = (
-            u_per_h_to_mu_per_min(insulin_u_per_h) / body_weight_kg
+        # Convert clinical U/h basal -> per-kg U/(kg*h) and any
+        # micro-bolus -> per-kg U/kg for the simulator.
+        basal_u_per_kg_h = insulin_u_per_h / body_weight_kg
+        bolus_event = None
+        if delivered_micro_bolus_u > 0.0:
+            bolus_event = BolusEvent(
+                time_min=0.0,
+                bolus_u_per_kg=delivered_micro_bolus_u / body_weight_kg,
+            )
+        insulin_input_fn = make_insulin_input_fn(
+            basal_u_per_kg_h=basal_u_per_kg_h,
+            bolus=bolus_event,
         )
-
-        def insulin_input_fn(_t_local: float) -> float:
-            return insulin_mu_per_kg_min
 
         def meal_event_fn(t_local: float):
             if meal_schedule is None:
@@ -646,6 +798,14 @@ class HovorkaGymEnv(gym.Env):
         )
         if basal_event is not None:
             self._iob_events.append(basal_event)
+        if delivered_micro_bolus_u > 0.0:
+            self._iob_events.append(
+                InsulinEvent(
+                    time_min=float(self._t_min),
+                    insulin_units=float(delivered_micro_bolus_u),
+                    kind="bolus",
+                )
+            )
         self._t_min += self._dt_min
         self._step_idx += 1
         self._last_insulin_u_per_h = insulin_u_per_h
@@ -673,9 +833,28 @@ class HovorkaGymEnv(gym.Env):
             ),
         )
 
-        reward = self._reward_fn(glucose_mgdl, insulin_u_per_h, flags, self._reward_config)
+        solver_failed = (
+            (not bool(result.success))
+            or (not bool(np.all(np.isfinite(new_state))))
+            or (not bool(flags.state_non_negative))
+        )
 
-        terminated = bool(flags.terminate)
+        if np.isfinite(glucose_mgdl) and glucose_mgdl < 54.0:
+            self.consecutive_below_54_steps += 1
+        else:
+            self.consecutive_below_54_steps = 0
+
+        reward, reward_terminated, reward_info = compute_reward(
+            glucose_mgdl=glucose_mgdl,
+            basal_multiplier=float(delivered_basal_multiplier),
+            micro_bolus_u=float(delivered_micro_bolus_u),
+            prev_basal_multiplier=self.prev_basal_multiplier,
+            prev_micro_bolus_u=self.prev_micro_bolus_u,
+            consecutive_below_54_steps=self.consecutive_below_54_steps,
+            solver_failed=solver_failed,
+        )
+
+        terminated = reward_terminated
         truncated = (not terminated) and (self._step_idx >= self._max_episode_steps)
 
         latest_meal_dg_mmol_per_kg = self._latest_meal_dg_mmol_per_kg(self._t_min)
@@ -685,22 +864,54 @@ class HovorkaGymEnv(gym.Env):
             latest_meal_dg_mmol_per_kg=latest_meal_dg_mmol_per_kg,
         )
 
+        # ---- Update previous-action / previous-glucose features ------------
+        # MUST come *after* the simulator step but *before* building the
+        # next observation so obs[3,4] reflect the *delivered* (not raw)
+        # action and obs[1] is the delta over the just-completed window.
+        self._previous_delivered_basal_multiplier = float(
+            delivered_basal_multiplier
+        )
+        self._previous_delivered_micro_bolus_u = float(delivered_micro_bolus_u)
+        self.prev_basal_multiplier = float(delivered_basal_multiplier)
+        self.prev_micro_bolus_u = float(delivered_micro_bolus_u)
+
+        latest_meal_carbs_g, time_since_latest_meal_min = (
+            self._get_latest_active_meal_info()
+        )
+        iob_summary = self.current_iob_summary()
+
         info: Dict[str, Any] = {
             "glucose_mgdl": glucose_mgdl,
             "observed_glucose_mgdl": observed_glucose_mgdl,
             "insulin_u_per_h": insulin_u_per_h,
             "latest_meal_dg_mmol_per_kg": latest_meal_dg_mmol_per_kg,
+            "raw_basal_multiplier": raw_basal_multiplier,
+            "raw_micro_bolus_u": raw_micro_bolus_u,
+            "delivered_basal_multiplier": float(delivered_basal_multiplier),
+            "delivered_micro_bolus_u": float(delivered_micro_bolus_u),
+            "basal_units_this_step": float(basal_units_this_step),
+            "total_insulin_u_this_step": float(total_insulin_u_this_step),
+            "iob_u": iob_summary["iob"],
+            "latest_meal_carbs_g": latest_meal_carbs_g,
+            "time_since_latest_meal_min": time_since_latest_meal_min,
+            "scheduled_basal_u_per_h": self._scheduled_basal_u_per_h,
             "solver_success": bool(result.success),
             "solver_method": result.method_used,
             "solver_message": result.message,
             "safety_flags": flags.to_dict(),
             "state_raw": new_state.copy(),
             "t_min": self._t_min,
-            "iob": self.current_iob_summary(),
+            "iob": iob_summary,
             "shield_decision": self._last_shield_decision,
+            "reward_info": reward_info,
+            "failure_reason": reward_info.get("failure_reason"),
         }
 
-        obs = self._build_observation(observed_glucose_mgdl, insulin_u_per_h)
+        obs = self._get_observation(observed_glucose_mgdl)
+        # Update previous glucose AFTER observation construction so the
+        # delta in this observation compares post-step glucose against
+        # pre-step glucose (i.e. delta over the just-completed window).
+        self._previous_glucose_mgdl = glucose_mgdl
         return obs, reward, terminated, truncated, info
 
     def get_trace(self) -> Dict[str, np.ndarray]:
@@ -724,50 +935,206 @@ class HovorkaGymEnv(gym.Env):
         return float(event.DG_mmol_per_kg)
 
     # ------------------------------------------------------------------
-    # TODO (provisional observation -- see docs/model_audit.md section 8a).
+    # Observation builder
     #
-    # The current observation vector is the bare minimum needed for env
-    # debugging and non-recurrent baselines (rule-based, PID):
+    # Layout (see ``src.envs.rl_spec.OBSERVATION_FIELDS``):
     #
-    #     [glucose_norm, insulin_norm, time_sin, time_cos]   (4-d)
+    #     0  glucose_norm
+    #     1  glucose_delta_norm
+    #     2  iob_norm
+    #     3  prev_basal_multiplier_norm
+    #     4  prev_micro_bolus_norm
+    #     5  time_sin
+    #     6  time_cos
+    #     7  latest_meal_size_norm
+    #     8  time_since_meal_norm
+    #     9..13 patient_param_{SIT,SID,SIE,F01,EGP0}_norm
     #
-    # The project plan calls for a recurrent SAC controller that needs
-    # *recent CGM and insulin history* visible to the policy. Before SAC
-    # training, replace this with one of:
-    #
-    #   (a) a gymnasium frame-stack wrapper that stacks the last K
-    #       observations on top of the current 4-d vector (simplest), or
-    #   (b) an explicit recurrent (LSTM / GRU) policy that consumes the
-    #       4-d obs and maintains its own hidden state.
-    #
-    # Do NOT change the observation_space here until that decision is
-    # made: the current shape is already vector-env compatible and is
-    # what the existing tests assume.
+    # Hidden Hovorka states (Q1, Q2, S1, S2, I, x1, x2, x3, D1, D2)
+    # are intentionally NOT exposed; future meal info, patient ID, and
+    # CGM-noise variables are also excluded by design.
     # ------------------------------------------------------------------
+    def _get_observation(self, glucose_mgdl: float) -> np.ndarray:
+        # 0. current glucose (true simulator plasma passed through the
+        # observation layer). At reset this equals the requested
+        # ``initial_glucose_mgdl`` after ``build_fasting_state`` (G=Q1/VG).
+        if not np.isfinite(glucose_mgdl):
+            # Out-of-range guard: clamp to a finite glucose so we never
+            # produce a NaN obs even on near-catastrophic transients.
+            glucose_mgdl_safe = CATASTROPHIC_LOW_MGDL * 0.5
+        else:
+            glucose_mgdl_safe = float(glucose_mgdl)
+        glucose_norm = float(
+            np.clip(
+                (glucose_mgdl_safe - GLUCOSE_TARGET_MGDL) / GLUCOSE_SCALE_MGDL,
+                GLUCOSE_NORM_CLIP[0],
+                GLUCOSE_NORM_CLIP[1],
+            )
+        )
+
+        # 1. glucose delta (vs. previous control step). At reset the
+        # previous glucose equals the current glucose so the delta is 0.
+        if self._previous_glucose_mgdl is None:
+            glucose_delta_norm = 0.0
+        else:
+            glucose_delta_norm = float(
+                np.clip(
+                    (glucose_mgdl_safe - float(self._previous_glucose_mgdl))
+                    / GLUCOSE_DELTA_SCALE_MGDL,
+                    GLUCOSE_DELTA_NORM_CLIP[0],
+                    GLUCOSE_DELTA_NORM_CLIP[1],
+                )
+            )
+
+        # 2. IOB (positive net IOB only feeds the agent so a negative
+        # event never confuses the controller; the shield still tracks
+        # signed IOB internally).
+        iob_summary = self.current_iob_summary()
+        iob_max_u = self._iob_norm_reference_u
+        iob_norm = float(
+            np.clip(
+                max(0.0, float(iob_summary["iob"])) / iob_max_u,
+                IOB_NORM_CLIP[0],
+                IOB_NORM_CLIP[1],
+            )
+        )
+
+        # 3-4. previous *delivered* action (not the raw action).
+        prev_basal_multiplier_norm = float(
+            np.clip(
+                float(self._previous_delivered_basal_multiplier)
+                / BASAL_MULTIPLIER_MAX,
+                0.0,
+                1.0,
+            )
+        )
+        prev_micro_bolus_norm = float(
+            np.clip(
+                float(self._previous_delivered_micro_bolus_u)
+                / MICRO_BOLUS_MAX_U,
+                0.0,
+                1.0,
+            )
+        )
+
+        # 5-6. time-of-day on a 24-hour cycle.
+        phase = 2.0 * np.pi * (float(self._t_min) % DAY_LENGTH_MIN) / DAY_LENGTH_MIN
+        time_sin = float(np.sin(phase))
+        time_cos = float(np.cos(phase))
+
+        # 7-8. latest *announced* meal info (carbs + time-since).
+        latest_meal_carbs_g, time_since_latest_meal_min = (
+            self._get_latest_active_meal_info()
+        )
+        latest_meal_size_norm = float(
+            np.clip(
+                float(latest_meal_carbs_g) / MEAL_CARBS_SCALE_G,
+                MEAL_CARBS_NORM_CLIP[0],
+                MEAL_CARBS_NORM_CLIP[1],
+            )
+        )
+        time_since_meal_norm = float(
+            min(float(time_since_latest_meal_min), MEAL_ACTIVE_WINDOW_MIN)
+            / MEAL_ACTIVE_WINDOW_MIN
+        )
+
+        # 9-13. patient parameters as direct z-scores (means/stds are
+        # of the *actual* lognormal-distributed values, not the
+        # underlying-normal moments -- see parameters.py).
+        params = self._patient_param_values()
+        patient_norm = (
+            (params - self._patient_param_means) / self._patient_param_stds
+        ).astype(np.float32, copy=False)
+
+        obs = np.array(
+            [
+                glucose_norm,
+                glucose_delta_norm,
+                iob_norm,
+                prev_basal_multiplier_norm,
+                prev_micro_bolus_norm,
+                time_sin,
+                time_cos,
+                latest_meal_size_norm,
+                time_since_meal_norm,
+                float(patient_norm[0]),
+                float(patient_norm[1]),
+                float(patient_norm[2]),
+                float(patient_norm[3]),
+                float(patient_norm[4]),
+            ],
+            dtype=np.float32,
+        )
+        assert obs.shape == (OBSERVATION_DIM,), (
+            f"observation shape mismatch: expected {(OBSERVATION_DIM,)}, got {obs.shape}"
+        )
+        assert obs.dtype == np.float32
+        if not np.all(np.isfinite(obs)):
+            raise RuntimeError(
+                "Non-finite observation produced; this indicates a bug. "
+                f"obs={obs.tolist()}, fields={OBSERVATION_FIELDS}"
+            )
+        return obs
+
+    # Backwards-compatible alias used by the env's reset/step path. Not
+    # exported in __all__; kept so any in-tree caller still works.
     def _build_observation(
         self,
         glucose_mgdl_observed: float,
-        insulin_u_per_h: float,
+        insulin_u_per_h: float,  # noqa: ARG002 -- kept for legacy signature
     ) -> np.ndarray:
-        # Clamp glucose to a sensible numerical range so observation stays
-        # finite even on near-catastrophic values.
-        g_clipped = np.clip(
-            glucose_mgdl_observed
-            if np.isfinite(glucose_mgdl_observed)
-            else CATASTROPHIC_LOW_MGDL,
-            CATASTROPHIC_LOW_MGDL * 0.5,
-            CATASTROPHIC_HIGH_MGDL * 1.5,
+        return self._get_observation(glucose_mgdl_observed)
+
+    def _patient_param_values(self) -> np.ndarray:
+        """Recover the five population parameters from
+        :class:`HovorkaPatientParams`.
+
+        ``HovorkaPatientParams`` stores ``kb1, kb2, kb3`` (derived from
+        ``SIT, SID, SIE``) and the per-kg fluxes ``F01, EGP0`` directly.
+        Inverting the kb_i = ka_i * SI_i relation gives the original
+        sensitivities. This avoids tracking the sampled values
+        separately from the simulator-facing struct.
+        """
+        p = self._patient_params
+        SIT = p.kb1 / p.ka1
+        SID = p.kb2 / p.ka2
+        SIE = p.kb3 / p.ka3
+        return np.array(
+            [SIT, SID, SIE, p.F01, p.EGP0], dtype=np.float64
         )
-        glucose_norm = (g_clipped - 100.0) / OBS_GLUCOSE_NORM_MGDL
-        insulin_norm = max(insulin_u_per_h, 0.0) / OBS_INSULIN_NORM_U_PER_H
-        # Time-of-day encoded on a 24-hour cycle (1440 minutes).
-        phase = 2.0 * np.pi * (self._t_min % 1440.0) / 1440.0
-        time_sin = float(np.sin(phase))
-        time_cos = float(np.cos(phase))
-        return np.asarray(
-            [glucose_norm, insulin_norm, time_sin, time_cos],
-            dtype=np.float32,
+
+    def _get_latest_active_meal_info(self) -> Tuple[float, float]:
+        """Return ``(latest_meal_carbs_g, time_since_latest_meal_min)``.
+
+        Active meal window is :data:`MEAL_ACTIVE_WINDOW_MIN` (4 h).
+
+        * If no meal has occurred at-or-before ``self._t_min``, or the
+          most recent one is older than the active window, returns
+          ``(0.0, MEAL_ACTIVE_WINDOW_MIN)`` so the corresponding
+          observation features become ``(0.0, 1.0)`` (i.e. "no
+          announced meal active").
+        * Otherwise returns the most-recent meal's clinical-side
+          carbohydrate mass (g) and ``self._t_min - meal.time_min``.
+
+        Future meals are deliberately ignored so the agent cannot peek
+        at upcoming events.
+        """
+        if self._meal_schedule is None:
+            return 0.0, float(MEAL_ACTIVE_WINDOW_MIN)
+        event = self._meal_schedule.latest_event_at(self._t_min)
+        if event is None:
+            return 0.0, float(MEAL_ACTIVE_WINDOW_MIN)
+        time_since_min = float(self._t_min) - float(event.time_min)
+        if time_since_min < 0.0 or time_since_min > MEAL_ACTIVE_WINDOW_MIN:
+            return 0.0, float(MEAL_ACTIVE_WINDOW_MIN)
+        # Convert per-kg DG to clinical grams: DG (mmol/kg) * BW (kg) /
+        # MMOL_PER_G_GLUCOSE -> g.
+        carbs_g = (
+            float(event.DG_mmol_per_kg)
+            * float(self._body_weight_kg)
+            / MMOL_PER_G_GLUCOSE
         )
+        return float(max(0.0, carbs_g)), time_since_min
 
     def _append_trace(
         self,

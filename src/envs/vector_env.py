@@ -30,7 +30,6 @@ from src.envs.hovorka_env import (
     DEFAULT_FALLBACK_BASAL_U_PER_H,
     DEFAULT_MAX_EPISODE_STEPS,
     HovorkaGymEnv,
-    RewardConfig,
 )
 from src.envs.cgm_sensor import ObservationLayer
 from src.envs.meals import MealSchedule
@@ -50,7 +49,6 @@ def make_hovorka_env(
     body_weight_kg: float = DEFAULT_BODY_WEIGHT_KG,
     dt_min: float = DEFAULT_DT_MIN,
     max_episode_steps: int = DEFAULT_MAX_EPISODE_STEPS,
-    reward_config: Optional[RewardConfig] = None,
     observation_layer: Optional[ObservationLayer] = None,
 ) -> EnvThunk:
     """Return a zero-arg thunk that constructs a ``HovorkaGymEnv``.
@@ -67,7 +65,6 @@ def make_hovorka_env(
     captured_basal = conservative_basal_u_per_h
     captured_basal_path = basal_json_path
     captured_body_weight = body_weight_kg
-    captured_reward_config = reward_config
     captured_observation_layer = observation_layer
 
     def _thunk() -> gym.Env:
@@ -79,7 +76,6 @@ def make_hovorka_env(
             body_weight_kg=captured_body_weight,
             dt_min=dt_min,
             max_episode_steps=max_episode_steps,
-            reward_config=captured_reward_config,
             observation_layer=captured_observation_layer,
         )
         # Seed the env's RNG eagerly (cheap; no full episode rollout).
@@ -123,7 +119,6 @@ def make_vectorized_hovorka_env(
     body_weight_kg: float = DEFAULT_BODY_WEIGHT_KG,
     dt_min: float = DEFAULT_DT_MIN,
     max_episode_steps: int = DEFAULT_MAX_EPISODE_STEPS,
-    reward_config: Optional[RewardConfig] = None,
     observation_layer: Optional[ObservationLayer] = None,
 ) -> gym.vector.VectorEnv:
     """Build a vectorised Hovorka environment.
@@ -166,7 +161,6 @@ def make_vectorized_hovorka_env(
                 body_weight_kg=body_weight_kg,
                 dt_min=dt_min,
                 max_episode_steps=max_episode_steps,
-                reward_config=reward_config,
                 observation_layer=observation_layer,
             )
         )
