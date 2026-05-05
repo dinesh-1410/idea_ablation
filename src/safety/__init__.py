@@ -1,9 +1,11 @@
 """Safety primitives shared by the env and the controller stack.
 
 Currently this subpackage exposes the OpenAPS-style insulin-on-board
-(IOB) calculator (:mod:`src.safety.iob`). It is intentionally
-independent of the RL controllers and the env; both can call into it
-without creating a circular dependency.
+(IOB) calculator (:mod:`src.safety.iob`). The RL insulin safety shield
+lives in :mod:`src.safety.insulin_rl_safety_shield` (import that module
+directly to avoid import cycles with :mod:`src.controllers.safety_shield`).
+
+Disclaimer: academic simulation-only research code; not a medical device.
 """
 from __future__ import annotations
 

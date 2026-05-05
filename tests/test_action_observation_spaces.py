@@ -386,13 +386,17 @@ def test_total_insulin_units_use_scheduled_basal_constant() -> None:
 
 
 def test_action_clipping_to_box_bounds() -> None:
-    """Out-of-box actions are clipped to the action space, not rejected."""
+    """Out-of-box actions are clipped for delivery; info reports raw agent output."""
     env = _make_env()
     env.reset(seed=0)
-    # 5x basal + 1 U bolus is way outside; both must be clipped.
+    # 5x basal + 1 U bolus is way outside; delivered must be clipped.
     _, _, _, _, info = env.step(np.array([5.0, 1.0], dtype=np.float32))
-    assert info["raw_basal_multiplier"] == pytest.approx(BASAL_MULTIPLIER_MAX)
-    assert info["raw_micro_bolus_u"] == pytest.approx(MICRO_BOLUS_MAX_U)
+    assert info["raw_basal_multiplier"] == pytest.approx(5.0, abs=1e-9)
+    assert info["raw_micro_bolus_u"] == pytest.approx(1.0, abs=1e-9)
+    assert info["delivered_basal_multiplier"] == pytest.approx(
+        BASAL_MULTIPLIER_MAX
+    )
+    assert info["delivered_micro_bolus_u"] == pytest.approx(MICRO_BOLUS_MAX_U)
 
 
 def test_action_shape_validation() -> None:

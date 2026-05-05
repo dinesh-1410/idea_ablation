@@ -9,7 +9,8 @@ The agreed RL spec (constants in :mod:`src.envs.rl_spec`):
   multiplier scales the project nominal scheduled basal
   (~0.38 U/h equilibrium); the micro-bolus is a per-step bolus in U.
   The raw action is passed through an optional safety shield
-  (:class:`src.controllers.safety_shield.IOBSafetyShield`) before being
+  (:class:`src.safety.insulin_rl_safety_shield.InsulinRLSafetyShield` or
+  legacy :class:`src.controllers.safety_shield.IOBSafetyShield`) before being
   delivered to the simulator. The simulator receives the *delivered*
   insulin, never the raw action.
 * **Observation** is a flat 14-D float32 vector (see
@@ -41,6 +42,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -461,6 +463,8 @@ class HovorkaGymEnv(gym.Env):
         self._iob_events: List[InsulinEvent] = []
         self._safety_shield: Optional[Any] = safety_shield
         self._last_shield_decision: Optional[Dict[str, Any]] = None
+        # True plasma glucose (mg/dL) at end of prior steps; maxlen 6 = 30 min.
+        self._recent_true_glucose_mgdl: deque[float] = deque(maxlen=6)
         # IOB normalisation reference for obs[2]. Re-uses the shield's
         # positive-IOB cap if available, falling back to the
         # documented project default. Updated whenever the shield is
@@ -520,12 +524,16 @@ class HovorkaGymEnv(gym.Env):
         return compute_total_iob(self._iob_events, self._t_min)
 
     def set_safety_shield(self, shield: Optional[Any]) -> None:
-        """Attach (or detach with ``None``) an :class:`IOBSafetyShield`.
+        """Attach (or detach) a safety shield.
 
-        When set, :meth:`step` calls ``shield.clip_action(...)`` on
-        every candidate insulin command before integrating the ODE.
-        The clipped (basal, micro-bolus) pair is what actually gets
-        delivered.
+        When set, :meth:`step` applies the shield before integrating the ODE.
+
+        * If the object defines ``apply(...)`` (e.g.
+          :class:`~src.safety.insulin_rl_safety_shield.InsulinRLSafetyShield`),
+          the env passes the **raw** agent action, pre-step true glucose, and
+          current IOB.
+        * Legacy :class:`~src.controllers.safety_shield.IOBSafetyShield`
+          objects still use ``clip_action(...)`` after Gymnasium Box clipping.
         """
         self._safety_shield = shield
         self._iob_norm_reference_u = self._derive_iob_norm_reference_u()
@@ -543,6 +551,11 @@ class HovorkaGymEnv(gym.Env):
 
         shield = self._safety_shield
         if shield is not None:
+            cfg = getattr(shield, "config", None)
+            if cfg is not None and hasattr(cfg, "iob_max_u"):
+                cap = getattr(cfg, "iob_max_u", None)
+                if cap is not None and float(cap) > 0.0:
+                    return float(cap)
             cap = getattr(shield, "max_positive_net_iob_u", None)
             if cap is not None and float(cap) > 0.0:
                 return float(cap)
@@ -621,6 +634,7 @@ class HovorkaGymEnv(gym.Env):
         )
         self._observation_layer.reset(seed=seed)
         self._iob_events = []
+        self._recent_true_glucose_mgdl.clear()
         self._last_shield_decision = None
         if self._safety_shield is not None and hasattr(self._safety_shield, "reset"):
             self._safety_shield.reset()
@@ -686,51 +700,114 @@ class HovorkaGymEnv(gym.Env):
     def step(
         self, action: np.ndarray
     ) -> Tuple[np.ndarray, float, bool, bool, Dict[str, Any]]:
-        # ---- Action validation + clipping ----------------------------------
-        action_arr = np.asarray(action, dtype=np.float32).reshape(-1)
+        # ---- Raw agent action (may lie outside the Gym Box) ----------------
+        action_arr = np.asarray(action, dtype=np.float64).reshape(-1)
         if action_arr.size != 2:
             raise ValueError(
                 f"Action must have shape (2,) [basal_multiplier, micro_bolus_u], "
                 f"got {action_arr.shape}"
             )
-        action_arr = np.clip(
-            action_arr,
-            self.action_space.low,
-            self.action_space.high,
-        )
         raw_basal_multiplier = float(action_arr[0])
         raw_micro_bolus_u = float(action_arr[1])
 
-        candidate_basal_u_per_h = max(
-            raw_basal_multiplier * self._scheduled_basal_u_per_h, 0.0
-        )
+        glucose_pre = self._current_glucose_mgdl()
+        iob_snapshot = self.current_iob_summary()
+        iob_pre = float(iob_snapshot["iob"])
+        recent_hist = list(self._recent_true_glucose_mgdl)
 
-        # ---- Safety shield (optional) --------------------------------------
-        # Project IOB *before* committing any new event and clip the
-        # candidate (basal, micro-bolus) accordingly. The IOB calculator
-        # is independent of the controller; it only cares about the
-        # event log + current time.
-        if self._safety_shield is not None:
+        info_safety_shield: Optional[Dict[str, Any]] = None
+
+        if self._safety_shield is not None and hasattr(
+            self._safety_shield, "apply"
+        ):
+            safe, shield_info = self._safety_shield.apply(
+                np.array(
+                    [raw_basal_multiplier, raw_micro_bolus_u],
+                    dtype=np.float32,
+                ),
+                glucose_pre,
+                iob_pre,
+                scheduled_basal_u_per_h=self._scheduled_basal_u_per_h,
+                dt_min=self._dt_min,
+                recent_glucose_history=recent_hist,
+                step_index=self._step_idx,
+            )
+            delivered_basal_multiplier = float(safe[0])
+            delivered_micro_bolus_u = float(safe[1])
+            insulin_u_per_h = (
+                delivered_basal_multiplier * self._scheduled_basal_u_per_h
+            )
+            self._last_shield_decision = dict(shield_info)
+            info_safety_shield = shield_info
+        elif self._safety_shield is not None and hasattr(
+            self._safety_shield, "clip_action"
+        ):
+            # Legacy OpenAPS-style IOB cap (post Box clip).
+            m_box = float(
+                np.clip(
+                    raw_basal_multiplier,
+                    float(self.action_space.low[0]),
+                    float(self.action_space.high[0]),
+                )
+            )
+            b_box = float(
+                np.clip(
+                    raw_micro_bolus_u,
+                    float(self.action_space.low[1]),
+                    float(self.action_space.high[1]),
+                )
+            )
+            candidate_basal_u_per_h = max(
+                m_box * self._scheduled_basal_u_per_h, 0.0
+            )
             decision = self._safety_shield.clip_action(
                 candidate_basal_u_per_h=candidate_basal_u_per_h,
-                candidate_micro_bolus_u=raw_micro_bolus_u,
+                candidate_micro_bolus_u=b_box,
                 current_time_min=self._t_min,
                 dt_min=self._dt_min,
                 events=self._iob_events,
             )
             insulin_u_per_h = float(decision.clipped_u_per_h)
             delivered_micro_bolus_u = float(decision.clipped_micro_bolus_u)
+            delivered_basal_multiplier = (
+                insulin_u_per_h / self._scheduled_basal_u_per_h
+                if self._scheduled_basal_u_per_h > 0.0
+                else 0.0
+            )
             self._last_shield_decision = decision.to_dict()
+            info_safety_shield = {
+                "raw_action": np.array(
+                    [raw_basal_multiplier, raw_micro_bolus_u],
+                    dtype=np.float32,
+                ),
+                "shielded_action": np.array(
+                    [delivered_basal_multiplier, delivered_micro_bolus_u],
+                    dtype=np.float32,
+                ),
+                "shield_intervened": bool(decision.cap_hit),
+                "shield_reasons": (
+                    ["iob_ceiling_projection"] if decision.cap_hit else []
+                ),
+            }
         else:
-            insulin_u_per_h = candidate_basal_u_per_h
-            delivered_micro_bolus_u = raw_micro_bolus_u
+            delivered_basal_multiplier = float(
+                np.clip(
+                    raw_basal_multiplier,
+                    float(self.action_space.low[0]),
+                    float(self.action_space.high[0]),
+                )
+            )
+            delivered_micro_bolus_u = float(
+                np.clip(
+                    raw_micro_bolus_u,
+                    float(self.action_space.low[1]),
+                    float(self.action_space.high[1]),
+                )
+            )
+            insulin_u_per_h = (
+                delivered_basal_multiplier * self._scheduled_basal_u_per_h
+            )
             self._last_shield_decision = None
-
-        delivered_basal_multiplier = (
-            insulin_u_per_h / self._scheduled_basal_u_per_h
-            if self._scheduled_basal_u_per_h > 0.0
-            else 0.0
-        )
         basal_units_this_step = insulin_u_per_h * (
             float(self._dt_min) / 60.0
         )
@@ -821,6 +898,8 @@ class HovorkaGymEnv(gym.Env):
         observed_glucose_mgdl = self._observation_layer.observe_glucose_mgdl(
             glucose_mgdl, t_min=self._t_min
         )
+        if np.isfinite(glucose_mgdl):
+            self._recent_true_glucose_mgdl.append(float(glucose_mgdl))
 
         flags = assess_step(
             new_state=new_state,
@@ -906,6 +985,8 @@ class HovorkaGymEnv(gym.Env):
             "reward_info": reward_info,
             "failure_reason": reward_info.get("failure_reason"),
         }
+        if info_safety_shield is not None:
+            info["safety_shield"] = info_safety_shield
 
         obs = self._get_observation(observed_glucose_mgdl)
         # Update previous glucose AFTER observation construction so the
