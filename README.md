@@ -121,6 +121,13 @@ pairs.
 
 Why deterministic generation:
 
+- Randomised **meal-day schedules** draw breakfast, lunch, and dinner times
+  **on the 5-minute grid** from inclusive minute windows (since midnight on
+  the simulated day): **breakfast 390–510**, **lunch 750–870**, **dinner
+  1140–1260**. The breakfast/lunch bounds keep at least **4 hours** between
+  the latest breakfast and earliest lunch to match the gut model’s separation
+  assumption (see `src/data/generate_datasets.py` and
+  `data/generated/generation_config.json`).
 - Variable patient parameters (`SIT, SID, SIE, F01, EGP0`) are drawn
   from a lognormal distribution whose actual mean / std equal the
   values declared in `src/envs/parameters.py`, with rejection sampling

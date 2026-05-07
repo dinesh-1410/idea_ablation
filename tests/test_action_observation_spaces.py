@@ -241,10 +241,11 @@ def test_meal_normalization_no_active_meal() -> None:
 
 def test_no_future_meal_leakage_before_breakfast() -> None:
     """At t=0 with breakfast at t=420 min, the obs MUST show no
-    active meal (no peeking at the future)."""
+    active meal (no peeking at the future). Lunch at 780 min lies in
+    the dataset lunch window (750–870) used for generated meal-days."""
     meals = MealSchedule.from_iterable([
         MealEvent(time_min=420.0, DG_mmol_per_kg=carbs_g_to_mmol(60.0) / 70.0),
-        MealEvent(time_min=720.0, DG_mmol_per_kg=carbs_g_to_mmol(80.0) / 70.0),
+        MealEvent(time_min=780.0, DG_mmol_per_kg=carbs_g_to_mmol(80.0) / 70.0),
     ])
     env = _make_env(meal_schedule=meals)
     obs, info = env.reset(seed=0)

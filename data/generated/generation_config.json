@@ -20,7 +20,7 @@
       "val": "patients_val.json"
     }
   },
-  "generated_at_utc": "2026-05-04T10:37:02Z",
+  "generated_at_utc": "2026-05-07T09:19:40Z",
   "initial_glucose_grid_mgdl": 1,
   "initial_glucose_range_mgdl": [
     90,
@@ -47,21 +47,21 @@
   },
   "meal_windows_min": {
     "breakfast": [
-      420,
-      540
+      390,
+      510
     ],
     "dinner": [
       1140,
       1260
     ],
     "lunch": [
-      720,
-      840
+      750,
+      870
     ]
   },
-  "notes": "CGM/noise modelling is intentionally deferred to future work; this generator does not produce CGM signals.",
+  "notes": "CGM/noise modelling is intentionally deferred to future work; this generator does not produce CGM signals. Meal-day breakfast/lunch windows enforce >=4 h between latest breakfast and earliest lunch (see meal_windows_min).",
   "parameters_source": "src/envs/parameters.py::get_population_parameter_table",
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "seeds": {
     "meal_days_test": 20260706,
     "meal_days_train": 20260704,

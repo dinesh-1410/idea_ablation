@@ -4,3 +4,11 @@
 # (simulation step size, episode length, random seed, output paths,
 # logging verbosity, device selection, etc.). Concrete keys will be
 # filled in once the simulator and PPO (48-frame stacking) training loop are implemented.
+#
+# Dataset generation (see src/data/generate_datasets.py) uses these meal
+# sampling windows (minutes since midnight, inclusive, 5-min grid for times):
+#   breakfast: 390-510  (06:30-08:30)
+#   lunch:     750-870  (12:30-14:30)
+#   dinner:    1140-1260 (19:00-21:00)
+# Breakfast/lunch bounds enforce at least 4 h between latest breakfast and
+# earliest lunch. Regenerate JSON under data/generated/ after changing them.

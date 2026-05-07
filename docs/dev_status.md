@@ -52,7 +52,9 @@ Implemented end-to-end and verified by `pytest`:
   `src/data/loaders.py`, `scripts/generate_datasets.py`):
   lognormal-sampled virtual patients (5 sampleable rows: `SIT`, `SID`,
   `SIE`, `F01`, `EGP0`; rest are `HovorkaConstants`), randomized 24h
-  meal-day schedules on the 5-min grid, deterministic patient-day pair
+  meal-day schedules on the 5-min grid (breakfast **390–510**, lunch
+  **750–870**, dinner **1140–1260** min since midnight; at least **4 h**
+  between latest breakfast and earliest lunch), **and** deterministic patient-day pair
   orders, plus `generation_config.json` and a SHA256
   `generation_manifest.json`. Default sizes: train 200 / 500 / 100000,
   val 50 / 50 / 2500, test 50 / 100 / 5000. Future training MUST iterate

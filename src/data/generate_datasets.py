@@ -7,7 +7,9 @@ plus one config file and one manifest:
   variable parameters from ``parameters.py``, fixed
   :class:`HovorkaConstants` for the rest).
 - ``meal_days_<split>.json``       -- one randomized 24h meal-day schedule
-  per record (breakfast / lunch / dinner on the 5-min control grid)
+  per record (breakfast / lunch / dinner on the 5-min control grid; default
+  minute windows: breakfast 390–510, lunch 750–870, dinner 1140–1260,
+  giving at least 4 h between the latest breakfast and earliest lunch)
   plus a per-day ``initial_glucose_mgdl`` (true plasma glucose at t=0,
   *not* a CGM reading; sampled on the same per-day RNG as the meals).
 - ``<split>_patient_day_pairs.json`` -- full Cartesian product of the
@@ -80,7 +82,7 @@ logger = logging.getLogger(__name__)
 # Constants and configuration
 # ---------------------------------------------------------------------------
 
-SCHEMA_VERSION = "1.1.0"
+SCHEMA_VERSION = "1.2.0"
 
 BASE_SEED = 20260503
 SEEDS: Dict[str, int] = {
@@ -102,9 +104,11 @@ DEFAULT_SPLIT_SIZES: Dict[str, Dict[str, int]] = {
 }
 
 # Inclusive minute bounds (relative to t=0 = midnight; episode is 24h).
+# Breakfast/lunch are chosen so the *latest* breakfast (hi) and *earliest*
+# lunch (lo) are at least 4 h apart on the 5-min grid (510 -> 750 => 240 min).
 MEAL_WINDOWS_MIN: Dict[str, Tuple[int, int]] = {
-    "breakfast": (420, 540),
-    "lunch":     (720, 840),
+    "breakfast": (390, 510),
+    "lunch":     (750, 870),
     "dinner":    (1140, 1260),
 }
 
@@ -429,7 +433,9 @@ def build_generation_config(
         },
         "notes": (
             "CGM/noise modelling is intentionally deferred to future work; "
-            "this generator does not produce CGM signals."
+            "this generator does not produce CGM signals. "
+            "Meal-day breakfast/lunch windows enforce >=4 h between latest "
+            "breakfast and earliest lunch (see meal_windows_min)."
         ),
     }
 

@@ -163,6 +163,16 @@ def test_meal_times_within_windows_and_on_grid(generated_dir: Path) -> None:
                 assert m["time_min"] % TIME_GRID_MIN == 0
 
 
+def test_meal_windows_breakfast_lunch_min_four_hour_gap() -> None:
+    """Latest possible breakfast and earliest possible lunch >= 4 h apart."""
+    b_lo, b_hi = MEAL_WINDOWS_MIN["breakfast"]
+    l_lo, l_hi = MEAL_WINDOWS_MIN["lunch"]
+    assert l_lo - b_hi >= 240
+    assert b_lo % TIME_GRID_MIN == b_hi % TIME_GRID_MIN == 0
+    assert l_lo % TIME_GRID_MIN == l_hi % TIME_GRID_MIN == 0
+    assert MEAL_WINDOWS_MIN["dinner"] == (1140, 1260)
+
+
 def test_meal_carbs_within_range_and_on_grid(generated_dir: Path) -> None:
     for split in SMALL_SPLIT_SIZES:
         for r in load_meal_days(split, data_dir=generated_dir):

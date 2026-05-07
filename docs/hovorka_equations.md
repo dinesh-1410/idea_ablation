@@ -104,4 +104,8 @@ If no prior meal exists, `UG = 0`.
 - This simplified environment intentionally ignores older meals after a
   newer meal occurs; schedule design enforces large meal separation
   (>= 4 hours) so older tails are negligible for controller training.
+  Generated meal-days in ``data/generated/`` sample breakfast in **390–510** min,
+  lunch in **750–870** min, and dinner in **1140–1260** min since midnight
+  (5-min grid), so the latest breakfast and earliest lunch are at least
+  4 h apart.
 - Body weight scaling is handled at the env boundary.
