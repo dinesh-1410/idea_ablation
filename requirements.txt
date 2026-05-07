@@ -11,6 +11,8 @@ tqdm
 # RL / deep learning (GPU training)
 torch
 gymnasium
+stable-baselines3
+sb3-contrib
 
 # Experiment tracking and logging
 tensorboard

@@ -434,32 +434,29 @@ revisited by the project lead:
 
 ## 8. Provisional choices to revisit later
 
-### 8a. Gym observation vector (provisional)
+### 8a. Gym observation vector (locked shape)
 
-The current observation is
+The RL-facing observation is a **flat 14-dimensional** normalized vector
+(documented field order in
+[`src/envs/rl_spec.py::OBSERVATION_FIELDS`](../src/envs/rl_spec.py)),
+constructed by
+[`HovorkaGymEnv._build_observation`](../src/envs/hovorka_env.py).
+The first glucose channels flow through
+[`ObservationLayer.observe_glucose_mgdl`](../src/envs/cgm_sensor.py)
+(default: identity on true plasma glucose).
 
-```text
-[glucose_norm, insulin_norm, time_sin, time_cos]   (4-d)
-```
+**Primary RL controller (project pivot):** **SB3-Contrib `RecurrentPPO`**
+with **`MlpLstmPolicy`** so an **LSTM** maintains temporal memory over this
+14-d observation (use **`sb3_contrib.RecurrentPPO`**, not
+`stable_baselines3.PPO`). Historical framing-only stacks are optional for
+baselines but **not** required when using this recurrent policy.
 
-defined in
-[src/envs/hovorka_env.py::HovorkaGymEnv._build_observation](../src/envs/hovorka_env.py).
-The first channel is driven by
-[src/envs/cgm_sensor.py::ObservationLayer.observe_glucose_mgdl](../src/envs/cgm_sensor.py)
-(default: identity on true Q1/VG glucose). It is sufficient for env
-debugging and for non-recurrent baselines (rule-based, PID), but the
-project plan calls for a recurrent SAC controller that may need *recent
-history* visible to the policy. When that stage starts, do one of:
+An older planning branch assumed **custom Recurrent SAC + GRU** with sequence
+replay; that direction is **deprecated** for the current milestone—see
+[`docs/rl_training_plan.md`](rl_training_plan.md).
 
-- Add a `gymnasium.wrappers.FrameStack` (or equivalent) wrapper that
-  stacks the last K observations (cheap, drop-in).
-- Or, more flexibly, switch to an explicit recurrent policy
-  (LSTM/GRU) consuming the 4-d obs and let the policy maintain the
-  hidden state.
-
-Do **not** modify `HovorkaGymEnv.observation_space` until that decision
-is made -- the current shape is already vector-env compatible and is
-what the existing tests assume.
+Do **not** silently shrink or reorder `HovorkaGymEnv.observation_space`
+without updating `rl_spec.py`, trained agents, and tests together.
 
 ### 8b. CGM / observation-error modelling (deferred)
 
@@ -476,5 +473,6 @@ subclass may sit between the ODE and `_build_observation` without changing
 1. Glycemic-metrics module (`src/evaluation/metrics.py`): TIR, TBR, LBGI/HBGI, MAGE, mean / SD / CV.
 2. Rule-based and PID baseline controllers.
 3. Safety shield (hard limits on insulin command given current glucose).
-4. Recurrent SAC training.
+4. Recurrent **PPO** training (**SB3-Contrib `RecurrentPPO`**, `MlpLstmPolicy`).
+   *Archived plan:* custom Recurrent SAC + replay buffer (deprecated).
 5. End-to-end evaluation pipeline.

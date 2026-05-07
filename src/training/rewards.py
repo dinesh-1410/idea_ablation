@@ -1,8 +1,6 @@
-"""Reward shaping for RL training.
+"""Reward shaping for RL training (algorithm-agnostic).
 
-This module will define the reward function used during recurrent SAC
-training. Planned components include a shaped glucose-tracking term
-(e.g. asymmetric Magni-style risk), penalties for hypoglycemia and
-hyperglycemia excursions, an insulin-use regularizer, and a penalty
-for safety-shield interventions.
+This module will define the reward function used during **RecurrentPPO** training
+(and shared evaluation). It does not depend on whether the learner is on-policy
+PPO or legacy SAC experiments.
 """

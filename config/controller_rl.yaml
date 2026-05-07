@@ -1,7 +1,12 @@
-# Configuration for the recurrent SAC reinforcement learning controller.
+# Configuration for the primary RL controller: SB3-Contrib RecurrentPPO +
+# MlpLstmPolicy (LSTM over the flat 14-D observation).
 #
-# This file will hold network architecture (recurrent layer type and
-# size, MLP hidden sizes), SAC hyperparameters (learning rates, gamma,
-# tau, entropy target / alpha), replay buffer size, batch size, sequence
-# length, training schedule, and device selection. Concrete values will
-# be set once training is implemented.
+# This file will hold RecurrentPPO hyperparameters (learning rate, gamma,
+# gae_lambda, clip_range, n_steps, batch_size, n_epochs, ent_coef, vf_coef,
+# max_grad_norm, ...), LSTM / MLP architecture kwargs compatible with
+# SB3-Contrib, training schedule, checkpoint paths, and device selection.
+# Concrete keys will be set once the training entrypoint is implemented.
+#
+# Deprecated / archived: custom Recurrent SAC + GRU + replay-buffer /
+# off-policy sequence sampling — stubs remain under src/training/ but are not
+# the primary route (see docs/rl_training_plan.md).

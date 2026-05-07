@@ -12,7 +12,9 @@ the env–solver core. Safety and rewards use **true** simulator glucose.
 This repository contains the research codebase for a Dual Degree Project that
 investigates a compute-constrained insulin dosing controller trained on the
 Hovorka glucose–insulin simulation model, with a focus on safety-shielded
-recurrent Soft Actor-Critic (SAC) reinforcement learning.
+**recurrent on-policy PPO** reinforcement learning (**SB3-Contrib
+`RecurrentPPO`** with **`MlpLstmPolicy`** and an **LSTM** backbone—not
+`stable_baselines3.PPO`).
 
 ## Control loop (simulation)
 
@@ -34,7 +36,8 @@ protocol:
 
 1. A simple **rule-based** baseline controller.
 2. A **PID** baseline controller.
-3. A **recurrent SAC** reinforcement learning controller, with a safety shield.
+3. A **RecurrentPPO** (SB3-Contrib, **LSTM**) reinforcement learning controller,
+   with a safety shield on every delivered action.
 
 There is intentionally **no MPC controller** in this project.
 
@@ -43,11 +46,13 @@ There is intentionally **no MPC controller** in this project.
 - The Hovorka simulator, modular observation (deferred CGM) layer, meal generator, patient profiles,
   safety shield, baseline controller rollouts, and evaluation routines are
   designed to run on **CPU / vCPUs** using NumPy and SciPy.
-- Only the **recurrent SAC** neural network training (actor / critic networks
-  and replay-buffer mini-batch updates) is intended to run on **GPU** via
-  PyTorch.
-- Replay-buffer mini-batches are converted to PyTorch tensors and moved to
-  the GPU only at training time; the simulator stays on CPU.
+- **RecurrentPPO** policy / value networks (PyTorch, via Stable-Baselines3 /
+  SB3-Contrib) are intended to train on **GPU** when available; the Gymnasium
+  environment and shield stay on **CPU**.
+- The primary algorithm is **on-policy**: rollouts are collected fresh from the
+  env during training. A **custom SAC replay buffer** is **not** required for
+  the primary controller (legacy stubs exist under `src/training/` for an
+  abandoned custom SAC direction—see `docs/rl_training_plan.md`).
 - The `rollout/` package is structured so that CPU-parallel rollouts can be
   added later without changing controller or environment code.
 
@@ -71,8 +76,9 @@ insulin-rl-controller/
 │   │                      (see "Regenerate datasets" below).
 │   ├── controllers/       Base controller interface, rule-based, PID, RL,
 │   │                      and safety-shield logic.
-│   ├── training/          Recurrent SAC algorithm, replay buffer, reward
-│   │                      shaping, training loop, callbacks.
+│   ├── training/          Recurrent PPO training stubs, reward shaping,
+│   │                      callbacks; archived SAC/replay-buffer stubs
+│   │                      (not primary—see docs/rl_training_plan.md).
 │   ├── evaluation/        Glycemic metrics, evaluation runner, patient
 │   │                      profile suite, controller comparison.
 │   ├── rollout/           Single-worker rollouts, parallel-rollout
@@ -83,7 +89,9 @@ insulin-rl-controller/
 │
 ├── scripts/               Top-level entry-point scripts for running
 │                          baselines, training, evaluation, and report
-│                          figure generation.
+│                          figure generation. (`train_recurrent_sac.py` is a
+│                          deprecated SAC-era stub; primary trainer will target
+│                          SB3-Contrib RecurrentPPO — see docs/rl_training_plan.md.)
 │
 ├── notebooks/             Jupyter notebooks for exploratory analysis,
 │                          tuning, and final results presentation.
@@ -95,15 +103,17 @@ insulin-rl-controller/
 │                          checkpoints, rollouts, evaluation results).
 │
 └── docs/                  Notes on the model, observation / CGM roadmap, controllers,
-                           safety shield, evaluation protocol, and known
-                           limitations.
+                           safety shield, evaluation protocol, RL training plan,
+                           and known limitations.
 ```
 
 ## Regenerate datasets
 
-The simulator is fed from pre-generated, reproducible files instead of
-sampling patients or meal-days at training time. Regenerate them with
-either:
+Pre-generated patients, meal-day schedules, train/val/test patient–day pair
+files, seeds, and stored initial glucose values form a **scenario library**
+for **online on-policy rollouts** (RecurrentPPO collects trajectories from the
+env; these files are **not** converted into a replay-buffer dataset).
+Regenerate datasets with either:
 
 ```
 python -m src.data.generate_datasets --output-dir data/generated
@@ -128,8 +138,9 @@ Why deterministic generation:
   depend on how many siblings are generated alongside it.
 - The patient–day pair list for each split is the full Cartesian
   product of that split's patients and meal-days, shuffled once with
-  a fixed seed, then iterated in order during training. Training never
-  re-samples patients or meal-days.
+  a fixed seed. During RL training, **each env reset** should load the
+  next (or scheduled) patient–day scenario from the appropriate split so
+  RecurrentPPO sees diverse episodes **without** off-policy replay sampling.
 - `data/generated/generation_config.json` records every seed, size,
   meal window, carb range, and grid increment used.
   `data/generated/generation_manifest.json` records SHA256 hashes of
@@ -137,8 +148,20 @@ Why deterministic generation:
 - CGM/noise modelling is intentionally deferred to future work and is
   not part of dataset generation.
 
+## RL design summary
+
+The primary RL controller is **SB3-Contrib `RecurrentPPO`** with
+**`MlpLstmPolicy`**: LSTM memory captures delayed dynamics while the env keeps
+a **14-D** flat normalized observation and a **2-D** continuous action (basal
+multiplier, micro-bolus). **Raw actions pass through the safety shield** before
+delivery. Details: [`docs/rl_training_plan.md`](docs/rl_training_plan.md).
+
+Custom **Recurrent SAC / GRU / twin critics / target networks / sequence replay
+buffer** planning is **deprecated** for the current milestone (stubs retained,
+not the primary route).
+
 ## Status
 
 Repository is in initial scaffolding stage. Reproducible dataset
-generation (`src/data/`) is implemented; controller training pipelines
-are next.
+generation (`src/data/`) is implemented; **RecurrentPPO** training wiring is next.
+

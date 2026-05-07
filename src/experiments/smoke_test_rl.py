@@ -1,7 +1,9 @@
-"""Smoke test for the recurrent SAC controller.
+"""Smoke test for the RL stack (env + shield + rollout wiring).
 
-This script will run a very short RL training run (few iterations,
-tiny replay buffer) plus a single rollout to verify that data flow
-between the CPU simulator, the CPU replay buffer, and the GPU
-recurrent SAC learner is wired correctly end-to-end.
+Intended to run a minimal **RecurrentPPO-ready** path once implemented: env on
+CPU, policy forward passes (with episode-boundary LSTM resets via masks),
+optional short rollout. Historical drafts referenced a replay buffer feeding a
+custom recurrent SAC learner—that architecture is **deprecated**.
+
+See ``docs/rl_training_plan.md``.
 """

@@ -3,7 +3,7 @@
 **Snapshot:** 2026-05-02
 **Branch / commit:** uncommitted local changes on top of the initial scaffolding
 **Stage:** Hovorka glucose-insulin simulator + Gymnasium env complete and verified.
-RL training (SAC/PPO) NOT started.
+RL training (**RecurrentPPO** via SB3-Contrib) NOT started.
 
 This file is a self-contained development log meant to be passed to an AI
 assistant (e.g. ChatGPT) so it can pick up the project's current state
@@ -21,9 +21,10 @@ targeted at a resource-limited primary-healthcare setting.
 Simulation-only research code; not a medical device.
 
 Three controllers will eventually be compared on the same simulator and
-evaluation protocol: (1) rule-based, (2) PID, (3) recurrent SAC + safety
-shield. There is intentionally no MPC controller. Compute layout: simulator
-+ baselines on CPU/vCPU; only the SAC training loop on GPU.
+evaluation protocol: (1) rule-based, (2) PID, (3) **SB3-Contrib RecurrentPPO**
+(`MlpLstmPolicy`, LSTM) + safety shield. There is intentionally no MPC
+controller. Compute layout: simulator + baselines on CPU/vCPU; neural PPO
+training on GPU when available.
 
 ## 2. What's done as of this snapshot
 
@@ -59,8 +60,9 @@ Implemented end-to-end and verified by `pytest`:
 
 NOT started yet (out of scope for this stage):
 
-- RL training (SAC/PPO/recurrent SAC) -- `src/training/*` and
-  `src/controllers/rl_controller.py` are still docstring-only stubs.
+- RL training (**RecurrentPPO** stack; see `docs/rl_training_plan.md`) --
+  `src/training/*` and `src/controllers/rl_controller.py` are still
+  docstring-only stubs. Archived SAC/replay-buffer stubs are **not** primary.
 - PID and rule-based baseline controllers -- stubs.
 - Safety shield internals -- stub.
 - **CGM/noise observation modelling** (`src/envs/cgm_sensor.py`) --
@@ -240,6 +242,7 @@ Implementation:
 Documentation:
 
 - `docs/hovorka_equations.md` -- full math + variable / unit / Python-name mapping, bolus and meal approximation notes.
+- `docs/rl_training_plan.md` -- primary RL algorithm (**RecurrentPPO**, SB3-Contrib).
 - `docs/dev_status.md` -- this file.
 
 Tests (all in `tests/`):
@@ -258,7 +261,8 @@ Generated artifacts (gitignored except `.gitkeep`):
 Untouched stubs (still docstring-only; will be filled in later stages):
 
 - `src/controllers/{base_controller,pid_controller,rl_controller,rule_based_controller,safety_shield}.py`
-- `src/training/{callbacks,recurrent_sac,replay_buffer,rewards,train_rl}.py`
+- `src/training/{callbacks,rewards,train_rl}.py` (trainer stubs)
+- `src/training/{recurrent_sac,replay_buffer}.py` (**deprecated** custom SAC / replay-buffer stubs only)
 - `src/evaluation/*`, `src/rollout/*`, `src/experiments/*` (except observation-layer smoke script if present)
 - **Implemented (not stub):** `src/envs/cgm_sensor.py` -- identity `ObservationLayer` boundary; CGM/noise deferred.
 - Their corresponding test stubs (`test_metrics.py`, `test_pid_controller.py`, `test_rule_based_controller.py`, `test_safety_shield.py`). **`tests/test_cgm_sensor.py`** exercises the observation boundary.
@@ -393,7 +397,7 @@ build. Outcome:
   document that the current 4-d observation
   `[glucose_norm, insulin_norm, time_sin, time_cos]` is sufficient for
   env debugging but will need a frame-stack wrapper or a recurrent
-  policy when SAC training begins.
+  policy when RecurrentPPO training begins.
 
 - **CGM realism explicitly *not* in-loop.** `model_audit.md`
   section 8b: **CGM/noise modelling is intentionally deferred to future work.**
@@ -408,8 +412,10 @@ build. Outcome:
   - Rule-based controller (`src/controllers/rule_based_controller.py`)
   - PID controller (`src/controllers/pid_controller.py`)
   - Safety shield (`src/controllers/safety_shield.py`)
-  - Recurrent SAC (`src/training/recurrent_sac.py`,
-    `src/training/train_rl.py`, `src/training/replay_buffer.py`)
+  - Primary RL: **RecurrentPPO** wiring (SB3-Contrib; trainer not yet landed).
+    *Deprecated stubs:* `src/training/recurrent_sac.py`,
+    `src/training/replay_buffer.py`, `src/training/train_rl.py` (custom SAC /
+    off-policy replay — archived reference only).
   - Evaluation metrics + pipeline
     (`src/evaluation/run_evaluation.py`, `scripts/evaluate_all.py`)
 
@@ -420,7 +426,8 @@ Suggested next stages, in order of typical project flow:
 1. Glycemic-metrics module (`src/evaluation/metrics.py`): time-in-range, time-below, LBGI/HBGI, mean / SD / CV, MAGE.
 2. Rule-based controller (`src/controllers/rule_based_controller.py`) and PID baseline (`src/controllers/pid_controller.py`).
 3. Safety shield (`src/controllers/safety_shield.py`): hard limits on insulin command given current glucose.
-4. Recurrent-SAC training (`src/training/recurrent_sac.py`, `src/training/train_rl.py`, `src/training/replay_buffer.py`).
+4. Recurrent **PPO** training (`stable-baselines3` + `sb3-contrib`; see
+   `docs/rl_training_plan.md`). Legacy SAC stubs remain but are **not** primary.
 5. End-to-end evaluation pipeline (`src/evaluation/run_evaluation.py`, `scripts/evaluate_all.py`).
 6. **Future:** non-identity CGM / observation error in `src/envs/cgm_sensor.py` once a defensible model is chosen; extend `tests/test_cgm_sensor.py`.
 

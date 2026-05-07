@@ -1,8 +1,11 @@
-"""Recurrent Soft Actor-Critic (SAC) algorithm.
+"""DEPRECATED — archived custom Recurrent SAC stub (not the primary route).
 
-This module will implement the recurrent SAC agent in PyTorch: actor
-and twin critics with a recurrent encoder (GRU/LSTM), target networks,
-entropy temperature (alpha) tuning, and the SAC loss functions adapted
-to sequence-based mini-batches. Training runs on GPU; the simulator and
-buffer storage stay on CPU.
+The project primary RL controller is **SB3-Contrib ``RecurrentPPO``** with
+**``MlpLstmPolicy``** (LSTM). This file was scoped for a **custom** off-policy
+Recurrent SAC agent in PyTorch (twin Q critics, target networks, entropy
+temperature tuning, GRU/LSTM encoder). That direction is **deprecated** for the
+current milestone due to replay-buffer and recurrent off-policy complexity.
+
+This module is intentionally kept as a placeholder reference only; see
+``docs/rl_training_plan.md``.
 """

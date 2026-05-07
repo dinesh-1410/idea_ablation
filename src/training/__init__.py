@@ -1,7 +1,8 @@
 """Reinforcement learning training components.
 
-This subpackage contains the recurrent SAC algorithm, the sequence
-replay buffer, the reward shaping module, the training loop, and
-training-time callbacks. Only this subpackage is intended to use the
-GPU; the simulator and data collection remain on CPU.
+Primary plan: **SB3-Contrib ``RecurrentPPO``** + reward shaping + callbacks,
+with on-policy rollouts from the CPU simulator. Deprecated stubs
+(``recurrent_sac``, ``replay_buffer``) reference an archived custom SAC design.
+
+See ``docs/rl_training_plan.md``.
 """

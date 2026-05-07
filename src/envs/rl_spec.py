@@ -67,7 +67,7 @@ INITIAL_POLICY_BASAL_MULTIPLIER: float = 0.8
 
 NOT a forced action. The agent can output any valid action; the
 environment only seeds ``previous_delivered_basal_multiplier`` at
-reset. A future RL training script may also bias the actor's initial
+reset. A future RL training script may also bias the policy's initial
 output toward this value, but that is policy-side, not env-side."""
 
 INITIAL_POLICY_MICRO_BOLUS_U: float = 0.0

@@ -1,8 +1,9 @@
-"""Sequence replay buffer for recurrent SAC.
+"""DEPRECATED — archived sequence replay buffer stub (custom SAC path).
 
-This module will implement a CPU-resident replay buffer that stores
-full or fixed-length trajectory segments suitable for training a
-recurrent policy. Mini-batches will be sampled on CPU and only the
-sampled batch will be converted to PyTorch tensors and moved to GPU
-inside the training step.
+**RecurrentPPO** is **on-policy**: rollout storage is handled by SB3-Contrib /
+Stable-Baselines3 during training, not by a project-local SAC replay buffer.
+
+This module would have stored trajectory segments for **off-policy** recurrent
+SAC updates. It remains an empty stub for historical reference only—see
+``docs/rl_training_plan.md``.
 """
