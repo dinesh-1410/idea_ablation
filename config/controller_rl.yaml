@@ -1,12 +1,12 @@
-# Configuration for the primary RL controller: SB3-Contrib RecurrentPPO +
-# MlpLstmPolicy (LSTM over the flat 14-D observation).
+# Configuration for the primary RL controller: Stable-Baselines3 PPO +
+# feed-forward MLP policy on a flattened 48-frame stack of the base 14-D observation (672-D).
 #
-# This file will hold RecurrentPPO hyperparameters (learning rate, gamma,
+# This file will hold PPO hyperparameters (learning rate, gamma,
 # gae_lambda, clip_range, n_steps, batch_size, n_epochs, ent_coef, vf_coef,
-# max_grad_norm, ...), LSTM / MLP architecture kwargs compatible with
-# SB3-Contrib, training schedule, checkpoint paths, and device selection.
+# max_grad_norm, ...), MLP architecture kwargs compatible with
+# Stable-Baselines3, frame-stack size (48), training schedule, checkpoint paths, and device selection.
 # Concrete keys will be set once the training entrypoint is implemented.
 #
-# Deprecated / archived: custom Recurrent SAC + GRU + replay-buffer /
-# off-policy sequence sampling — stubs remain under src/training/ but are not
+# Previously considered / archived: custom Recurrent SAC + GRU + replay-buffer /
+# off-policy sequence sampling — stubs may remain under src/training/ but are not
 # the primary route (see docs/rl_training_plan.md).

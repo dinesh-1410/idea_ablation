@@ -1,7 +1,6 @@
 # Insulin RL Controller
 
-**Safety-Shielded Recurrent Reinforcement Learning for Insulin Dosing on a Compact
-Nonlinear Glucose–Insulin (Hovorka) Model.**
+**Compute-constrained, safety-shielded, history-aware PPO insulin dosing controller using 48 stacked observation frames on a compact nonlinear Glucose–Insulin (Hovorka) model.**
 
 Simulator glucose is passed through a modular **observation layer** (default: identity)
 before the policy sees it. **CGM/noise modelling is intentionally deferred to future work**
@@ -11,10 +10,9 @@ the env–solver core. Safety and rewards use **true** simulator glucose.
 
 This repository contains the research codebase for a Dual Degree Project that
 investigates a compute-constrained insulin dosing controller trained on the
-Hovorka glucose–insulin simulation model, with a focus on safety-shielded
-**recurrent on-policy PPO** reinforcement learning (**SB3-Contrib
-`RecurrentPPO`** with **`MlpLstmPolicy`** and an **LSTM** backbone—not
-`stable_baselines3.PPO`).
+Hovorka glucose–insulin simulation model. The **novelty of this work is not the use of PPO alone**, but **the combination of** a compact nonlinear Hovorka simulator, safety-shielded continuous insulin dosing, explicit **4-hour** observation history through **48-frame stacking**, reproducible virtual patient evaluation, and compute-constrained controller design.
+
+The primary RL path uses **Stable-Baselines3 PPO** with a **feed-forward MLP** policy. The base environment emits a **14-D** normalized observation each 5-minute step; **48** consecutive frames are **concatenated** into a **672-D** vector (**48 × 14**) so the policy is **history-aware** without recurrence (**48 × 5 min = 240 min**).
 
 ## Control loop (simulation)
 
@@ -36,8 +34,7 @@ protocol:
 
 1. A simple **rule-based** baseline controller.
 2. A **PID** baseline controller.
-3. A **RecurrentPPO** (SB3-Contrib, **LSTM**) reinforcement learning controller,
-   with a safety shield on every delivered action.
+3. A **Stable-Baselines3 PPO** reinforcement learning controller (**48-frame stacked observations**, feed-forward policy), with a safety shield on every delivered action.
 
 There is intentionally **no MPC controller** in this project.
 
@@ -46,13 +43,10 @@ There is intentionally **no MPC controller** in this project.
 - The Hovorka simulator, modular observation (deferred CGM) layer, meal generator, patient profiles,
   safety shield, baseline controller rollouts, and evaluation routines are
   designed to run on **CPU / vCPUs** using NumPy and SciPy.
-- **RecurrentPPO** policy / value networks (PyTorch, via Stable-Baselines3 /
-  SB3-Contrib) are intended to train on **GPU** when available; the Gymnasium
+- **PPO** policy / value networks (PyTorch, via **Stable-Baselines3**) are intended to train on **GPU** when available; the Gymnasium
   environment and shield stay on **CPU**.
 - The primary algorithm is **on-policy**: rollouts are collected fresh from the
-  env during training. A **custom SAC replay buffer** is **not** required for
-  the primary controller (legacy stubs exist under `src/training/` for an
-  abandoned custom SAC direction—see `docs/rl_training_plan.md`).
+  env during training. **Replay buffers and recurrent sequence sampling are not required** for the primary controller (legacy stubs under `src/training/` reflect a **previously considered** custom **Recurrent SAC / GRU / off-policy** direction—see `docs/rl_training_plan.md`).
 - The `rollout/` package is structured so that CPU-parallel rollouts can be
   added later without changing controller or environment code.
 
@@ -76,9 +70,9 @@ insulin-rl-controller/
 │   │                      (see "Regenerate datasets" below).
 │   ├── controllers/       Base controller interface, rule-based, PID, RL,
 │   │                      and safety-shield logic.
-│   ├── training/          Recurrent PPO training stubs, reward shaping,
+│   ├── training/          PPO training stubs, reward shaping,
 │   │                      callbacks; archived SAC/replay-buffer stubs
-│   │                      (not primary—see docs/rl_training_plan.md).
+│   │                      (superseded—see docs/rl_training_plan.md).
 │   ├── evaluation/        Glycemic metrics, evaluation runner, patient
 │   │                      profile suite, controller comparison.
 │   ├── rollout/           Single-worker rollouts, parallel-rollout
@@ -90,8 +84,8 @@ insulin-rl-controller/
 ├── scripts/               Top-level entry-point scripts for running
 │                          baselines, training, evaluation, and report
 │                          figure generation. (`train_recurrent_sac.py` is a
-│                          deprecated SAC-era stub; primary trainer will target
-│                          SB3-Contrib RecurrentPPO — see docs/rl_training_plan.md.)
+│                          deprecated pre-pivot stub; primary trainer will target
+│                          Stable-Baselines3 PPO with 48-frame stacking — see docs/rl_training_plan.md.)
 │
 ├── notebooks/             Jupyter notebooks for exploratory analysis,
 │                          tuning, and final results presentation.
@@ -111,7 +105,7 @@ insulin-rl-controller/
 
 Pre-generated patients, meal-day schedules, train/val/test patient–day pair
 files, seeds, and stored initial glucose values form a **scenario library**
-for **online on-policy rollouts** (RecurrentPPO collects trajectories from the
+for **online on-policy rollouts** (**PPO** collects trajectories from the
 env; these files are **not** converted into a replay-buffer dataset).
 Regenerate datasets with either:
 
@@ -140,7 +134,7 @@ Why deterministic generation:
   product of that split's patients and meal-days, shuffled once with
   a fixed seed. During RL training, **each env reset** should load the
   next (or scheduled) patient–day scenario from the appropriate split so
-  RecurrentPPO sees diverse episodes **without** off-policy replay sampling.
+  **PPO** sees diverse episodes **without** off-policy replay sampling.
 - `data/generated/generation_config.json` records every seed, size,
   meal window, carb range, and grid increment used.
   `data/generated/generation_manifest.json` records SHA256 hashes of
@@ -150,18 +144,15 @@ Why deterministic generation:
 
 ## RL design summary
 
-The primary RL controller is **SB3-Contrib `RecurrentPPO`** with
-**`MlpLstmPolicy`**: LSTM memory captures delayed dynamics while the env keeps
-a **14-D** flat normalized observation and a **2-D** continuous action (basal
-multiplier, micro-bolus). **Raw actions pass through the safety shield** before
-delivery. Details: [`docs/rl_training_plan.md`](docs/rl_training_plan.md).
+The primary RL controller is **Stable-Baselines3 PPO** with a **feed-forward MLP** policy fed a **flattened 48-frame stack** of the **14-D** base observation (**672-D** input). The **2-D** continuous action (basal
+multiplier, micro-bolus) is unchanged. **Raw PPO actions pass through the safety shield** before
+delivery; the **delivered safe action** drives the simulator. Details: [`docs/rl_training_plan.md`](docs/rl_training_plan.md).
 
-Custom **Recurrent SAC / GRU / twin critics / target networks / sequence replay
-buffer** planning is **deprecated** for the current milestone (stubs retained,
-not the primary route).
+**Temporal context is provided explicitly by concatenating the previous 48 normalized environment observations** (4 hours at 5-minute steps), **not** by a recurrent hidden state.
+
+A **previously considered** path used **custom Recurrent SAC / GRU / twin critics / target networks / sequence replay buffers**; that direction is **superseded** for the current milestone (stubs may remain **archived**, not the primary route).
 
 ## Status
 
 Repository is in initial scaffolding stage. Reproducible dataset
-generation (`src/data/`) is implemented; **RecurrentPPO** training wiring is next.
-
+generation (`src/data/`) is implemented; **PPO + 48-frame stacking** training wiring is next (implementation **not** started in this documentation pass).

@@ -445,14 +445,16 @@ The first glucose channels flow through
 [`ObservationLayer.observe_glucose_mgdl`](../src/envs/cgm_sensor.py)
 (default: identity on true plasma glucose).
 
-**Primary RL controller (project pivot):** **SB3-Contrib `RecurrentPPO`**
-with **`MlpLstmPolicy`** so an **LSTM** maintains temporal memory over this
-14-d observation (use **`sb3_contrib.RecurrentPPO`**, not
-`stable_baselines3.PPO`). Historical framing-only stacks are optional for
-baselines but **not** required when using this recurrent policy.
+**Primary RL controller (final pivot):** **Stable-Baselines3 PPO** with a
+**feed-forward MLP** policy and **explicit 48-frame observation stacking**.
+The env still emits a **14-D** base vector per step; the policy input is the
+**flattened** stack (**48 × 14 = 672**), giving roughly **4 hours** of
+history at **5-minute** steps. The policy is **not recurrent**; temporal
+context comes from the stacked inputs.
 
-An older planning branch assumed **custom Recurrent SAC + GRU** with sequence
-replay; that direction is **deprecated** for the current milestone—see
+A **previously considered** path used **custom Recurrent SAC + GRU** with
+sequence replay and off-policy recurrent infrastructure; that direction is
+**superseded** for the current milestone—see
 [`docs/rl_training_plan.md`](rl_training_plan.md).
 
 Do **not** silently shrink or reorder `HovorkaGymEnv.observation_space`
@@ -473,6 +475,6 @@ subclass may sit between the ODE and `_build_observation` without changing
 1. Glycemic-metrics module (`src/evaluation/metrics.py`): TIR, TBR, LBGI/HBGI, MAGE, mean / SD / CV.
 2. Rule-based and PID baseline controllers.
 3. Safety shield (hard limits on insulin command given current glucose).
-4. Recurrent **PPO** training (**SB3-Contrib `RecurrentPPO`**, `MlpLstmPolicy`).
-   *Archived plan:* custom Recurrent SAC + replay buffer (deprecated).
+4. **PPO** training (**Stable-Baselines3**, **48-frame stacked** observations, feed-forward policy).
+   *Previously considered / archived:* custom Recurrent SAC + GRU + replay buffer + sequence sampling (not the main path).
 5. End-to-end evaluation pipeline.
