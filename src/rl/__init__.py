@@ -53,6 +53,12 @@ from src.rl.ppo_trainer import (
     load_ppo_model,
     validate_ppo_env_spaces,
 )
+from src.rl.vec_env import (
+    LOCAL_DEBUG_N_ENVS,
+    LOCAL_DEBUG_N_STEPS,
+    build_local_dummy_vec_env,
+    debug_check_local_dummy_vec_env,
+)
 
 __all__ = [
     "ActionSafetyLoggingWrapper",
@@ -60,6 +66,8 @@ __all__ = [
     "DEFAULT_EPISODE_SUMMARY_FIELDS",
     "DEFAULT_FRAME_STACK_SIZE",
     "FlatFrameStackWrapper",
+    "LOCAL_DEBUG_N_ENVS",
+    "LOCAL_DEBUG_N_STEPS",
     "LOCKED_ACTION_DIM",
     "LOCKED_BASE_OBS_DIM",
     "LOCKED_BATCH_SIZE",
@@ -78,12 +86,14 @@ __all__ = [
     "add_ppo_config_override_arguments",
     "apply_conservative_initial_policy_bias",
     "apply_parsed_overrides_to_ppo_config",
+    "build_local_dummy_vec_env",
     "build_ppo_model",
     "build_ppo_policy_kwargs",
     "clear_env_factory_json_cache",
     "coerce_n_envs_for_rollout_batch",
     "compute_rollout_n_steps",
     "create_experiment_layout",
+    "debug_check_local_dummy_vec_env",
     "default_ppo_config",
     "get_env_seed",
     "inspect_initial_policy_action",
