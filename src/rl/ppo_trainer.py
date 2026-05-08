@@ -390,6 +390,8 @@ class PPOTrainer:
         self._tensorboard_log_dir = tensorboard_log_dir
         self._verbose = int(verbose)
         self._model: Any = None
+        self._loaded_from_checkpoint: bool = False
+        self._loaded_checkpoint_path: Optional[Path] = None
 
     # ---- properties --------------------------------------------------------
 
@@ -443,7 +445,7 @@ class PPOTrainer:
         total_timesteps: Optional[int] = None,
         callback: Any = None,
         *,
-        reset_num_timesteps: bool = True,
+        reset_num_timesteps: Optional[bool] = None,
         progress_bar: bool = False,
     ) -> Any:
         """Train the PPO model.
@@ -452,6 +454,13 @@ class PPOTrainer:
         > :meth:`PPOConfig.effective_total_timesteps` (run-mode default).
         Raises a clear error when no value can be resolved (e.g. ``cloud_final``
         with no override).
+
+        When the trainer was constructed via :meth:`PPOTrainer.load` (i.e.
+        a resumed checkpoint) and ``reset_num_timesteps`` is left as
+        ``None``, this defaults to ``False`` -- preserving SB3's
+        ``num_timesteps`` so progress and validation cadence keep counting
+        from where the checkpoint left off. New training runs default to
+        ``True``.
         """
         if self._model is None:
             self.build_model()
@@ -468,6 +477,13 @@ class PPOTrainer:
                 "non-None (local_debug / cloud_smoke = 100_000; cloud_final has "
                 "no implicit default)."
             )
+        if reset_num_timesteps is None:
+            # Default: brand-new models reset; resumed models continue.
+            reset_num_timesteps = not bool(self._loaded_from_checkpoint)
+            if self._loaded_from_checkpoint and bool(
+                self._config.resume.reset_num_timesteps_on_resume
+            ):
+                reset_num_timesteps = True
         tb_log_name = self._config.experiment_name or "ppo"
         return self._model.learn(
             total_timesteps=int(ts),
@@ -517,7 +533,19 @@ class PPOTrainer:
             config=config,
             tensorboard_log_dir=tensorboard_log_dir,
         )
+        trainer._loaded_from_checkpoint = True
+        trainer._loaded_checkpoint_path = Path(path)
         return trainer
+
+    @property
+    def loaded_from_checkpoint(self) -> bool:
+        """Whether this trainer was created via :meth:`PPOTrainer.load`."""
+        return bool(self._loaded_from_checkpoint)
+
+    @property
+    def loaded_checkpoint_path(self) -> Optional[Path]:
+        """Resume checkpoint path (if any). ``None`` for fresh trainers."""
+        return self._loaded_checkpoint_path
 
 
 # -----------------------------------------------------------------------------

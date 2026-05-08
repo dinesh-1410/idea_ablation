@@ -14,7 +14,7 @@ import json
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Literal, Optional, Tuple, Union, cast
+from typing import Any, Literal, Mapping, Optional, Tuple, Union, cast
 
 # -----------------------------------------------------------------------------
 # Rollout batch (must satisfy n_envs * n_steps == ROLLOUT_TOTAL_BATCH_SIZE)
@@ -466,6 +466,118 @@ class PPOConservativePolicyInitConfig:
 
 
 @dataclass
+class PPOCheckpointConfig:
+    """Step 9: periodic checkpointing + retention.
+
+    The frequency is measured in PPO **environment timesteps**
+    (``model.num_timesteps``) -- not callback calls or rollouts -- so the
+    same ``checkpoint_freq_steps`` value behaves consistently across local
+    DummyVecEnv (n_envs=2) and cloud SubprocVecEnv (n_envs=8/12/16/...).
+    """
+
+    enabled: bool = True
+    checkpoint_freq_steps: int = 100_000
+    save_latest_checkpoint: bool = True
+    save_numbered_checkpoints: bool = True
+    keep_last_n_checkpoints: int = 5
+    """Retention for ``checkpoint_step_*.zip`` only.
+
+    ``latest_model.zip`` and ``best_validation_model.zip`` are *never*
+    deleted, regardless of this value.
+    """
+
+    latest_filename: str = "latest_model.zip"
+    best_filename: str = "best_validation_model.zip"
+    best_metadata_filename: str = "best_validation_metadata.json"
+    resume_metadata_filename: str = "resume_metadata.json"
+    checkpoint_log_filename: str = "checkpoint_log.csv"
+    progress_log_filename: str = "progress.log"
+
+
+@dataclass
+class PPOValidationConfig:
+    """Step 10: validation rollout / best-model selection knobs.
+
+    Validation runs use the dataset split at :attr:`split` (``"validation"``
+    by default; the on-disk artefact is ``val_*.json``) with deterministic
+    patient-day strides, frame stacking enabled, and
+    ``model.predict(deterministic=True)``. Validation metrics are *only*
+    used for checkpoint selection and reporting -- never for emergency
+    stopping. Numerical NaN/Inf emergency-stop is a separate later step.
+    """
+
+    enabled: bool = True
+    validation_freq_steps: int = 100_000
+    n_episodes: Optional[int] = None
+    """``None`` (or ``"all"``/``"all_validation_pairs"``) means evaluate
+    every patient-day in the split. Set an integer for faster smoke-runs."""
+    deterministic_policy: bool = True
+    split: SplitName = "validation"
+    action_logging: bool = False
+    """Disabled by default: frequent validation should not flood action
+    logs. Set ``True`` for ad-hoc debugging; logs go to validation-specific
+    files, not training action logs."""
+
+    # Composite validation_score weights (safety-first):
+    #   score = mean_TIR_70_180
+    #         - 2.0 * mean_TBR_70
+    #         - 5.0 * mean_TBR_54
+    #         - 0.5 * mean_TAR_250
+    #         - 1.0 * failure_rate
+    score_tir_70_180_weight: float = 1.0
+    score_tbr_70_weight: float = -2.0
+    score_tbr_54_weight: float = -5.0
+    score_tar_250_weight: float = -0.5
+    score_failure_rate_weight: float = -1.0
+    score_mode: str = "max"
+    """``"max"`` -- a higher score is a better model."""
+
+    history_filename: str = "validation_history.csv"
+    per_run_json_template: str = "validation_step_{steps:09d}.json"
+    per_run_csv_template: str = "validation_step_{steps:09d}.csv"
+
+
+@dataclass
+class PPOProgressConfig:
+    """Step 9: console / file progress updates at user-meaningful milestones.
+
+    Default cadence (resolved by :func:`progress_interval_steps_for_total`):
+
+    - ``total_timesteps <= 200_000`` -> every ``25_000`` steps.
+    - ``total_timesteps  > 200_000`` -> ``max(250_000, total // 20)``.
+    """
+
+    enabled: bool = True
+    log_to_console: bool = True
+    log_to_file: bool = True
+    short_run_threshold: int = 200_000
+    short_run_interval: int = 25_000
+    long_run_min_interval: int = 250_000
+    long_run_fraction_denominator: int = 20  # i.e. total_timesteps // 20
+
+
+@dataclass
+class PPOResumeConfig:
+    """Step 9: how the trainer resolves a checkpoint to load on startup.
+
+    Resolution order (first match wins):
+
+    1. ``explicit_path``   (also CLI ``--resume-checkpoint`` /
+       :attr:`PPOConfig.resume_checkpoint_path`).
+    2. ``from_best``  -> ``checkpoints/best_validation_model.zip``.
+    3. ``from_latest`` -> ``checkpoints/latest_model.zip``.
+
+    None of these are auto-applied unless the runner asks for them; the
+    helpers in :mod:`src.rl.callbacks` do the resolution explicitly.
+    """
+
+    explicit_path: Optional[Path] = None
+    from_latest: bool = False
+    from_best: bool = False
+    reset_num_timesteps_on_resume: bool = False
+
+
+@dataclass
 class PPOCloudVecEnvConfig:
     """Step 8: cloud SubprocVecEnv configuration knobs.
 
@@ -551,6 +663,14 @@ class PPOConfig:
     cloud_vec_env: PPOCloudVecEnvConfig = field(
         default_factory=PPOCloudVecEnvConfig
     )
+    checkpoint: PPOCheckpointConfig = field(
+        default_factory=PPOCheckpointConfig
+    )
+    validation: PPOValidationConfig = field(
+        default_factory=PPOValidationConfig
+    )
+    progress: PPOProgressConfig = field(default_factory=PPOProgressConfig)
+    resume: PPOResumeConfig = field(default_factory=PPOResumeConfig)
     reproducibility: PPOReproducibilityConfig = field(
         default_factory=PPOReproducibilityConfig
     )
@@ -570,6 +690,10 @@ class PPOConfig:
         self.observation.deterministic_patient_day_ordering = (
             self.reproducibility.deterministic_patient_day_ordering
         )
+        # Mirror the legacy top-level ``resume_checkpoint_path`` onto the new
+        # PPOResumeConfig so callers (and CLI overrides) only have to set one.
+        if self.resume_checkpoint_path is not None and self.resume.explicit_path is None:
+            self.resume.explicit_path = Path(self.resume_checkpoint_path)
 
     def _effective_seed(self) -> int:
         if self.seed_override is not None:
@@ -634,10 +758,121 @@ class PPOConfig:
             float(self.action.initial_micro_bolus),
         )
 
+    def resolve_progress_interval(self, total_timesteps: int) -> int:
+        """Return the user-facing progress cadence (in env timesteps)."""
+        return progress_interval_steps_for_total(
+            int(total_timesteps),
+            short_run_threshold=int(self.progress.short_run_threshold),
+            short_run_interval=int(self.progress.short_run_interval),
+            long_run_min_interval=int(self.progress.long_run_min_interval),
+            long_run_fraction_denominator=int(
+                self.progress.long_run_fraction_denominator
+            ),
+        )
+
 
 def default_ppo_config() -> PPOConfig:
     """Default PPO experiment configuration (paths point at repo datasets)."""
     return PPOConfig()
+
+
+def progress_interval_steps_for_total(
+    total_timesteps: int,
+    *,
+    short_run_threshold: int = 200_000,
+    short_run_interval: int = 25_000,
+    long_run_min_interval: int = 250_000,
+    long_run_fraction_denominator: int = 20,
+) -> int:
+    """Return the progress-update cadence for a given total-timesteps target.
+
+    Rules
+    -----
+    - ``total_timesteps <= short_run_threshold``  ->  ``short_run_interval``.
+    - otherwise ``max(long_run_min_interval, total_timesteps // long_run_fraction_denominator)``.
+
+    Examples (defaults):
+        100_000 -> 25_000   (4 updates over 100k smoke run)
+        200_000 -> 25_000
+        5_000_000 -> 250_000
+        10_000_000 -> 500_000
+    """
+    if total_timesteps <= 0:
+        raise ValueError(
+            f"total_timesteps must be positive, got {total_timesteps}."
+        )
+    if int(short_run_interval) <= 0:
+        raise ValueError(
+            f"short_run_interval must be positive, got {short_run_interval}."
+        )
+    if int(long_run_min_interval) <= 0:
+        raise ValueError(
+            f"long_run_min_interval must be positive, got {long_run_min_interval}."
+        )
+    if int(long_run_fraction_denominator) <= 0:
+        raise ValueError(
+            "long_run_fraction_denominator must be positive, got "
+            f"{long_run_fraction_denominator}."
+        )
+    if int(total_timesteps) <= int(short_run_threshold):
+        return int(short_run_interval)
+    return max(
+        int(long_run_min_interval),
+        int(total_timesteps) // int(long_run_fraction_denominator),
+    )
+
+
+def compute_validation_score(
+    metrics: Mapping[str, Any],
+    *,
+    weights: Optional[PPOValidationConfig] = None,
+) -> float:
+    """Composite, safety-first validation score (Step 10).
+
+    score = w_TIR * mean_TIR_70_180
+          + w_TBR70 * mean_TBR_70
+          + w_TBR54 * mean_TBR_54
+          + w_TAR250 * mean_TAR_250
+          + w_fail * failure_rate
+
+    Default weights make hypoglycemia very expensive::
+
+        validation_score
+            = mean_TIR_70_180
+              - 2.0 * mean_TBR_70
+              - 5.0 * mean_TBR_54
+              - 0.5 * mean_TAR_250
+              - 1.0 * failure_rate
+
+    Missing or non-finite metrics contribute zero (never crash). The score
+    is **only** used for best-checkpoint selection and reporting; the
+    trainer never emergency-stops on it.
+    """
+    cfg = weights if weights is not None else PPOValidationConfig()
+    terms = (
+        ("mean_TIR_70_180", float(cfg.score_tir_70_180_weight)),
+        ("mean_TBR_70", float(cfg.score_tbr_70_weight)),
+        ("mean_TBR_54", float(cfg.score_tbr_54_weight)),
+        ("mean_TAR_250", float(cfg.score_tar_250_weight)),
+        ("failure_rate", float(cfg.score_failure_rate_weight)),
+    )
+    score = 0.0
+    for key, weight in terms:
+        raw = metrics.get(key)
+        try:
+            value = float(raw) if raw is not None else 0.0
+        except (TypeError, ValueError):
+            value = 0.0
+        if not _isfinite(value):
+            value = 0.0
+        score += weight * value
+    return float(score)
+
+
+def _isfinite(value: float) -> bool:
+    import math as _math
+
+    return _math.isfinite(float(value))
 
 
 # -----------------------------------------------------------------------------
@@ -940,6 +1175,30 @@ def ppo_config_to_mapping(cfg: PPOConfig) -> dict[str, Any]:
         ),
         "reserve_cpus_for_main": int(cfg.cloud_vec_env.reserve_cpus_for_main),
         "cloud_n_env_candidates": list(cfg.cloud_vec_env.cloud_n_env_candidates),
+        "checkpoint_enabled": bool(cfg.checkpoint.enabled),
+        "checkpoint_freq_steps": int(cfg.checkpoint.checkpoint_freq_steps),
+        "keep_last_n_checkpoints": int(cfg.checkpoint.keep_last_n_checkpoints),
+        "validation_enabled": bool(cfg.validation.enabled),
+        "validation_freq_steps": int(cfg.validation.validation_freq_steps),
+        "validation_split": str(cfg.validation.split),
+        "validation_n_episodes": (
+            None if cfg.validation.n_episodes is None
+            else int(cfg.validation.n_episodes)
+        ),
+        "best_model_metric": "validation_score",
+        "best_model_mode": str(cfg.validation.score_mode),
+        "progress_enabled": bool(cfg.progress.enabled),
+        "progress_short_run_interval": int(cfg.progress.short_run_interval),
+        "progress_long_run_min_interval": int(cfg.progress.long_run_min_interval),
+        "resume_from_latest": bool(cfg.resume.from_latest),
+        "resume_from_best": bool(cfg.resume.from_best),
+        "resume_explicit_path": (
+            None if cfg.resume.explicit_path is None
+            else str(cfg.resume.explicit_path)
+        ),
+        "reset_num_timesteps_on_resume": bool(
+            cfg.resume.reset_num_timesteps_on_resume
+        ),
     }
     return safe
 
@@ -1017,6 +1276,25 @@ def add_ppo_config_override_arguments(parser: argparse.ArgumentParser) -> None:
         default=None,
         help="Override PPO entropy coefficient (>=0).",
     )
+    parser.add_argument(
+        "--resume-from-latest",
+        action="store_true",
+        default=False,
+        help="Resume from checkpoints/latest_model.zip in the experiment dir.",
+    )
+    parser.add_argument(
+        "--resume-from-best",
+        action="store_true",
+        default=False,
+        help="Resume from checkpoints/best_validation_model.zip.",
+    )
+    parser.add_argument(
+        "--reset-num-timesteps-on-resume",
+        action="store_true",
+        default=False,
+        help="When resuming, ask SB3 PPO to reset its internal num_timesteps "
+        "(off by default).",
+    )
 
 
 def apply_parsed_overrides_to_ppo_config(
@@ -1039,6 +1317,12 @@ def apply_parsed_overrides_to_ppo_config(
         cfg.hyperparams.learning_rate = float(args.learning_rate)
     if getattr(args, "ent_coef", None) is not None:
         cfg.hyperparams.ent_coef = float(args.ent_coef)
+    if getattr(args, "resume_from_latest", False):
+        cfg.resume.from_latest = True
+    if getattr(args, "resume_from_best", False):
+        cfg.resume.from_best = True
+    if getattr(args, "reset_num_timesteps_on_resume", False):
+        cfg.resume.reset_num_timesteps_on_resume = True
     cfg.__post_init__()
     return cfg
 
