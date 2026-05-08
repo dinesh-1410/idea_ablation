@@ -266,7 +266,7 @@ def build_ppo_model(
     seed = int(config._effective_seed())
     device = str(config.training_device)
 
-    tb_dir = (
+    tb_dir: Optional[str] = (
         str(tensorboard_log_dir)
         if tensorboard_log_dir is not None
         else _resolve_tensorboard_log_dir(config)
@@ -566,7 +566,7 @@ def load_ppo_model(
     """
     PPO = _import_sb3_ppo()
     p = Path(path)
-    tb_dir = (
+    tb_dir: Optional[str] = (
         str(tensorboard_log_dir)
         if tensorboard_log_dir is not None
         else _resolve_tensorboard_log_dir(config)

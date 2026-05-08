@@ -281,3 +281,33 @@ def test_log_domain_uses_ln_not_log10() -> None:
     f = kovatchev_f(110.0)
     expected = 1.509 * ((math.log(110.0)) ** 1.084 - 5.381)
     assert f == pytest.approx(expected)
+
+
+def test_reward_breakdown_present_and_negates_glucose_cost() -> None:
+    _, _, info = compute_reward(
+        glucose_mgdl=110.0,
+        basal_multiplier=1.0,
+        micro_bolus_u=0.0,
+        prev_basal_multiplier=1.0,
+        prev_micro_bolus_u=0.0,
+        consecutive_below_54_steps=0,
+    )
+    rb = info["reward_breakdown"]
+    assert rb["iob_penalty_cost"] == 0.0
+    assert rb["glucose_risk_penalty_cost"] == pytest.approx(float(info["risk_cost"]))
+    assert rb["glucose_only_reward"] == pytest.approx(-float(info["glucose_cost"]))
+    assert rb["terminal_penalty"] == 0.0
+
+
+def test_reward_breakdown_on_terminal_path() -> None:
+    r, _, info = compute_reward(
+        glucose_mgdl=39.0,
+        basal_multiplier=1.0,
+        micro_bolus_u=0.0,
+        prev_basal_multiplier=1.0,
+        prev_micro_bolus_u=0.0,
+        consecutive_below_54_steps=0,
+    )
+    rb = info["reward_breakdown"]
+    assert rb["terminal_penalty"] == pytest.approx(float(TERMINAL_PENALTY))
+    assert r < -float(TERMINAL_PENALTY)

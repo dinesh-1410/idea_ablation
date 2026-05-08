@@ -380,7 +380,7 @@ def resolve_run_mode_runtime(mode: RunMode) -> RunModeRuntime:
             vec_env_type="DummyVecEnv",
             fixed_n_envs=2,
             fixed_n_steps=12288,
-            smoke_total_timesteps=100_000,
+            smoke_total_timesteps=45_000,
             final_total_timesteps_default=None,
         )
     if mode == "cloud_smoke":
@@ -439,10 +439,33 @@ class PPOLoggingConfig:
 
 @dataclass
 class PPOEmergencyStopConfig:
-    """Numeric failure detection only (not validation metrics)."""
+    """Step 11: numerical (NaN / Inf) emergency-stop knobs.
 
+    The numerical emergency callback (see
+    :class:`src.rl.callbacks.NumericalEmergencyStopCallback`) trips only
+    on non-finite (NaN / Inf) values in observations, actions, rewards,
+    selected ``info`` fields (``glucose``, ``iob``), and -- optionally --
+    PPO model parameters. **Validation metrics never trigger the stop**;
+    bad TIR / TBR / failure rates are recorded for checkpoint selection
+    but are not a training-abort condition.
+
+    On trip, the callback (a) saves an emergency model checkpoint
+    (``checkpoints/emergency_naninf_step_<NNN>.zip``) when
+    :attr:`emergency_checkpoint_enabled`, (b) writes
+    ``checkpoints/emergency_naninf_step_<NNN>.json`` metadata with the
+    detected field, env rank, patient/day if known, and elapsed time,
+    (c) appends a loud line to ``logs/progress.log``, and (d) returns
+    ``False`` so SB3 stops the rollout.
+    """
+
+    enabled: bool = True
     stop_on_nan: bool = True
     stop_on_inf: bool = True
+    emergency_checkpoint_enabled: bool = True
+    emergency_check_model_params: bool = True
+    emergency_model_param_check_freq_steps: int = 5_000
+    emergency_filename_template: str = "emergency_naninf_step_{steps:09d}.zip"
+    emergency_metadata_template: str = "emergency_naninf_step_{steps:09d}.json"
 
 
 @dataclass
@@ -518,12 +541,15 @@ class PPOValidationConfig:
     logs. Set ``True`` for ad-hoc debugging; logs go to validation-specific
     files, not training action logs."""
 
-    # Composite validation_score weights (safety-first):
+    # Composite validation_score weights (safety-first).  All TIR/TBR/TAR
+    # inputs and ``failure_rate_percent`` are **percentage points** (0–100);
+    # ``failure_rate`` in aggregates remains the episode fraction (0–1) for
+    # reporting, but scoring uses ``failure_rate_percent = 100 * failure_rate``.
     #   score = mean_TIR_70_180
     #         - 2.0 * mean_TBR_70
     #         - 5.0 * mean_TBR_54
     #         - 0.5 * mean_TAR_250
-    #         - 1.0 * failure_rate
+    #         - 1.0 * failure_rate_percent
     score_tir_70_180_weight: float = 1.0
     score_tbr_70_weight: float = -2.0
     score_tbr_54_weight: float = -5.0
@@ -535,6 +561,12 @@ class PPOValidationConfig:
     history_filename: str = "validation_history.csv"
     per_run_json_template: str = "validation_step_{steps:09d}.json"
     per_run_csv_template: str = "validation_step_{steps:09d}.csv"
+
+    min_best_checkpoint_timestep: Optional[int] = None
+    """Minimum ``model.num_timesteps`` before a validation run may overwrite
+    ``best_validation_model.zip``.  ``None`` selects a mode default in
+    :meth:`PPOConfig.effective_min_best_checkpoint_timestep`.
+    """
 
 
 @dataclass
@@ -770,6 +802,17 @@ class PPOConfig:
             ),
         )
 
+    def effective_min_best_checkpoint_timestep(self) -> int:
+        """Warm-up before ``best_validation_model`` selection may update."""
+        if self.validation.min_best_checkpoint_timestep is not None:
+            return max(0, int(self.validation.min_best_checkpoint_timestep))
+        rm = self.run_mode
+        if rm in ("local_debug", "cloud_smoke"):
+            return 30_000
+        if rm == "cloud_final":
+            return 1_500_000
+        return 30_000
+
 
 def default_ppo_config() -> PPOConfig:
     """Default PPO experiment configuration (paths point at repo datasets)."""
@@ -833,28 +876,47 @@ def compute_validation_score(
           + w_TBR70 * mean_TBR_70
           + w_TBR54 * mean_TBR_54
           + w_TAR250 * mean_TAR_250
-          + w_fail * failure_rate
+          + w_fail * failure_rate_percent
 
-    Default weights make hypoglycemia very expensive::
+    Clinical percentage terms (TIR/TBR/TAR) and ``failure_rate_percent`` are
+    all on a **0–100** scale.  The aggregate dict includes ``failure_rate``
+    in **0–1** as the fraction of failed episodes; scoring prefers
+    ``failure_rate_percent`` when present, otherwise ``100 * failure_rate``.
+
+    Default weights::
 
         validation_score
             = mean_TIR_70_180
               - 2.0 * mean_TBR_70
               - 5.0 * mean_TBR_54
               - 0.5 * mean_TAR_250
-              - 1.0 * failure_rate
+              - 1.0 * failure_rate_percent
 
     Missing or non-finite metrics contribute zero (never crash). The score
     is **only** used for best-checkpoint selection and reporting; the
     trainer never emergency-stops on it.
     """
     cfg = weights if weights is not None else PPOValidationConfig()
+    fail_pct_raw = metrics.get("failure_rate_percent")
+    if fail_pct_raw is None:
+        fr = metrics.get("failure_rate")
+        try:
+            fail_pct = float(fr) * 100.0 if fr is not None else 0.0
+        except (TypeError, ValueError):
+            fail_pct = 0.0
+    else:
+        try:
+            fail_pct = float(fail_pct_raw)
+        except (TypeError, ValueError):
+            fail_pct = 0.0
+    if not _isfinite(fail_pct):
+        fail_pct = 0.0
+
     terms = (
         ("mean_TIR_70_180", float(cfg.score_tir_70_180_weight)),
         ("mean_TBR_70", float(cfg.score_tbr_70_weight)),
         ("mean_TBR_54", float(cfg.score_tbr_54_weight)),
         ("mean_TAR_250", float(cfg.score_tar_250_weight)),
-        ("failure_rate", float(cfg.score_failure_rate_weight)),
     )
     score = 0.0
     for key, weight in terms:
@@ -866,6 +928,7 @@ def compute_validation_score(
         if not _isfinite(value):
             value = 0.0
         score += weight * value
+    score += float(cfg.score_failure_rate_weight) * float(fail_pct)
     return float(score)
 
 
@@ -1090,6 +1153,12 @@ def validate_ppo_config(config: PPOConfig, *, strict: bool = True) -> None:
             f"low={act.micro_bolus_low}, high={act.micro_bolus_high}."
         )
 
+    if int(config.effective_min_best_checkpoint_timestep()) < 0:
+        raise ValueError(
+            "effective_min_best_checkpoint_timestep must be >= 0; got "
+            f"{config.effective_min_best_checkpoint_timestep()}."
+        )
+
 
 # -----------------------------------------------------------------------------
 # JSON snapshot
@@ -1187,6 +1256,9 @@ def ppo_config_to_mapping(cfg: PPOConfig) -> dict[str, Any]:
         ),
         "best_model_metric": "validation_score",
         "best_model_mode": str(cfg.validation.score_mode),
+        "min_best_checkpoint_timestep": int(
+            cfg.effective_min_best_checkpoint_timestep()
+        ),
         "progress_enabled": bool(cfg.progress.enabled),
         "progress_short_run_interval": int(cfg.progress.short_run_interval),
         "progress_long_run_min_interval": int(cfg.progress.long_run_min_interval),
@@ -1198,6 +1270,18 @@ def ppo_config_to_mapping(cfg: PPOConfig) -> dict[str, Any]:
         ),
         "reset_num_timesteps_on_resume": bool(
             cfg.resume.reset_num_timesteps_on_resume
+        ),
+        "emergency_stop_enabled": bool(cfg.emergency_stop.enabled),
+        "emergency_stop_on_nan": bool(cfg.emergency_stop.stop_on_nan),
+        "emergency_stop_on_inf": bool(cfg.emergency_stop.stop_on_inf),
+        "emergency_checkpoint_enabled": bool(
+            cfg.emergency_stop.emergency_checkpoint_enabled
+        ),
+        "emergency_check_model_params": bool(
+            cfg.emergency_stop.emergency_check_model_params
+        ),
+        "emergency_model_param_check_freq_steps": int(
+            cfg.emergency_stop.emergency_model_param_check_freq_steps
         ),
     }
     return safe

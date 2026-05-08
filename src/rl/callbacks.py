@@ -1,6 +1,7 @@
-"""Steps 9 & 10: SB3 callbacks for checkpointing, validation, and progress.
+"""Steps 9, 10, and 11: SB3 callbacks for checkpointing, validation, progress,
+and numerical (NaN / Inf) emergency stopping.
 
-This module wires three custom Stable-Baselines3 callbacks into the
+This module wires four custom Stable-Baselines3 callbacks into the
 training loop:
 
 - :class:`ProgressUpdateCallback` -- concise milestone updates to stdout
@@ -17,24 +18,42 @@ training loop:
   on the validation split, writes per-run JSON+CSV plus an appended row
   to ``validation/validation_history.csv``, and saves a new
   ``checkpoints/best_validation_model.zip`` when the composite
-  :func:`src.rl.ppo_config.compute_validation_score` improves.
+  :func:`src.rl.ppo_config.compute_validation_score` improves **and**
+  ``model.num_timesteps`` is at least
+  ``PPOConfig.effective_min_best_checkpoint_timestep()`` (warm-up gate).
+- :class:`NumericalEmergencyStopCallback` (Step 11) -- aborts training
+  only when **NaN or Inf** appears in observations / actions / rewards /
+  ``info["glucose"]`` / ``info["iob"]`` / model parameters. Validation
+  metrics never trigger this; bad TIR / TBR / failure rates are logged
+  for checkpoint selection only.
 
 Validation metrics are used **only** for checkpoint selection and
-reporting -- there is no emergency stop on validation metrics in this
-step.
+reporting -- there is no validation-metric-based stopping anywhere in
+this module.
 """
 from __future__ import annotations
 
 import csv
 import json
 import logging
+import math
 import os
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from importlib import import_module
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Union
+from typing import (
+    Any,
+    Callable,
+    Dict,
+    List,
+    Mapping,
+    Optional,
+    Sequence,
+    Tuple,
+    Union,
+)
 
 from src.rl.ppo_config import (
     PPOConfig,
@@ -52,6 +71,7 @@ from src.rl.validation import (
 
 __all__ = [
     "CheckpointPaths",
+    "NumericalEmergencyStopCallback",
     "PeriodicCheckpointCallback",
     "ProgressUpdateCallback",
     "ValidationCallback",
@@ -59,9 +79,15 @@ __all__ = [
     "build_training_callbacks",
     "build_validation_env_factory",
     "format_checkpoint_step_filename",
+    "format_emergency_checkpoint_filename",
+    "format_emergency_metadata_filename",
+    "is_finite_array",
     "prune_numbered_checkpoints",
     "remaining_timesteps_for_resume",
     "resolve_checkpoint_to_load",
+    "resolve_checkpoint_paths",
+    "scan_value_for_naninf",
+    "write_emergency_metadata",
     "write_resume_metadata",
     "write_validation_history_row",
     "write_validation_run_artifacts",
@@ -424,9 +450,11 @@ _VALIDATION_HISTORY_FIELDS: Sequence[str] = (
     "num_timesteps",
     "timestamp_utc",
     "validation_score",
-    "is_best",
+    "min_best_checkpoint_timestep",
+    "eligible_for_best_checkpoint",
+    "is_best_validation_model",
     "best_validation_score_so_far",
-    "best_model_path",
+    "best_validation_model_path",
     *DEFAULT_AGGREGATE_KEYS,
 )
 
@@ -477,6 +505,10 @@ def write_validation_run_artifacts(
     json_template: str,
     csv_template: str,
     per_episode_fields: Sequence[str] = DEFAULT_PER_EPISODE_FIELDS,
+    min_best_checkpoint_timestep: int = 0,
+    eligible_for_best_checkpoint: bool = True,
+    is_best_validation_model: Optional[bool] = None,
+    best_validation_model_path: str = "",
 ) -> Dict[str, Path]:
     """Write per-run JSON (rows + aggregate) and CSV (per-episode rows)."""
     vdir = Path(validation_dir)
@@ -484,13 +516,22 @@ def write_validation_run_artifacts(
     json_path = vdir / json_template.format(steps=int(num_timesteps))
     csv_path = vdir / csv_template.format(steps=int(num_timesteps))
 
+    ib = (
+        bool(is_best_validation_model)
+        if is_best_validation_model is not None
+        else bool(is_best)
+    )
     payload = {
         "num_timesteps": int(num_timesteps),
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "validation_score": _json_safe(score),
         "score_mode": str(score_mode),
-        "is_best": bool(is_best),
+        "is_best": bool(ib),
+        "is_best_validation_model": bool(ib),
+        "min_best_checkpoint_timestep": int(min_best_checkpoint_timestep),
+        "eligible_for_best_checkpoint": bool(eligible_for_best_checkpoint),
         "best_validation_score_so_far": _json_safe(best_score),
+        "best_validation_model_path": str(best_validation_model_path),
         "n_episodes": int(len(rows)),
         "aggregate": _json_safe(dict(aggregate)),
         "episodes": [_json_safe(dict(r)) for r in rows],
@@ -581,6 +622,8 @@ class ValidationOutcome:
     rows: Sequence[Mapping[str, Any]]
     json_path: Optional[Path] = None
     csv_path: Optional[Path] = None
+    eligible_for_best_checkpoint: bool = True
+    is_best_validation_model: bool = False
 
 
 def _resolve_validation_episode_count(
@@ -647,6 +690,445 @@ def _run_validation_rollout_with_episodes(
 # -----------------------------------------------------------------------------
 # Callback classes
 # -----------------------------------------------------------------------------
+
+
+def _make_numerical_emergency_callback_class() -> Any:
+    BaseCallback = _import_base_callback()
+
+    class NumericalEmergencyStopCallback(BaseCallback):  # type: ignore[misc]
+        """Step 11: stop training only on NaN / Inf numerical failures.
+
+        Validation metrics are *never* used here. Bad TIR, TBR, failure
+        rates, or shield intervention rates only feed checkpoint
+        selection; they do not abort the run.
+
+        On any of the following non-finite events the callback saves an
+        emergency checkpoint, writes an emergency metadata JSON, prints
+        a loud message, appends to ``logs/progress.log``, and returns
+        ``False`` to stop SB3:
+
+        - NaN / Inf in ``rewards`` (``self.locals['rewards']``).
+        - NaN / Inf in ``actions`` (``self.locals['actions']``).
+        - NaN / Inf in ``new_obs`` / ``observations``
+          (``self.locals['new_obs']`` or ``self.locals['observations']``).
+        - NaN / Inf in any ``info[key]`` for
+          ``key in (glucose, glucose_mgdl, iob, iob_u, raw_action,
+          safe_action, delivered_action, reward,
+          raw_basal_multiplier, raw_micro_bolus, safe_basal_multiplier,
+          safe_micro_bolus, scheduled_basal_u_per_h, insulin_u_per_h,
+          total_insulin_u_this_step)``.
+        - ``info["solver_failed"] is True`` -- treated as a numerical
+          solver crash, not a clinical metric.
+        - NaN / Inf in any model parameter (every
+          ``emergency_model_param_check_freq_steps`` env timesteps,
+          when :attr:`PPOEmergencyStopConfig.emergency_check_model_params`).
+        """
+
+        def __init__(
+            self,
+            config: PPOConfig,
+            paths: CheckpointPaths,
+            *,
+            run_start_time: Optional[float] = None,
+            progress_callback: Optional[Any] = None,
+            verbose: int = 0,
+        ) -> None:
+            super().__init__(verbose=int(verbose))
+            self._config = config
+            self._paths = paths
+            self._stop_on_nan = bool(config.emergency_stop.stop_on_nan)
+            self._stop_on_inf = bool(config.emergency_stop.stop_on_inf)
+            self._save_emergency_checkpoint = bool(
+                config.emergency_stop.emergency_checkpoint_enabled
+            )
+            self._check_model_params = bool(
+                config.emergency_stop.emergency_check_model_params
+            )
+            self._param_check_freq = max(
+                1,
+                int(
+                    config.emergency_stop.emergency_model_param_check_freq_steps
+                ),
+            )
+            self._next_param_check_step = self._param_check_freq
+            self._run_start_time = run_start_time
+            self._progress_callback = progress_callback
+            self._triggered: bool = False
+            self._trigger_reason: Optional[str] = None
+            self._trigger_field: Optional[str] = None
+            self._trigger_value_type: Optional[str] = None
+            self._emergency_checkpoint_path: Optional[Path] = None
+            self._emergency_metadata_path: Optional[Path] = None
+
+        # ---- public state ------------------------------------------------
+
+        @property
+        def triggered(self) -> bool:
+            return bool(self._triggered)
+
+        @property
+        def trigger_field(self) -> Optional[str]:
+            return self._trigger_field
+
+        @property
+        def trigger_value_type(self) -> Optional[str]:
+            return self._trigger_value_type
+
+        @property
+        def emergency_checkpoint_path(self) -> Optional[Path]:
+            return self._emergency_checkpoint_path
+
+        @property
+        def emergency_metadata_path(self) -> Optional[Path]:
+            return self._emergency_metadata_path
+
+        # ---- training hooks ---------------------------------------------
+
+        def _on_training_start(self) -> None:
+            self._paths.ensure_directories()
+            if self._run_start_time is None:
+                self._run_start_time = time.time()
+
+        def _on_step(self) -> bool:
+            if not bool(self._config.emergency_stop.enabled):
+                return True
+            if not (self._stop_on_nan or self._stop_on_inf):
+                return True
+
+            locals_dict = self.locals or {}
+
+            reason = self._scan_locals(locals_dict)
+            if reason is None:
+                reason = self._scan_infos(locals_dict.get("infos"))
+            if reason is None and self._check_model_params:
+                steps = int(self.model.num_timesteps)
+                if steps >= self._next_param_check_step:
+                    reason = self._scan_model_params()
+                    while self._next_param_check_step <= steps:
+                        self._next_param_check_step += self._param_check_freq
+
+            if reason is None:
+                return True
+
+            field_name, value_type, env_rank, info_for_meta = reason
+            self._trigger(
+                field_name=field_name,
+                value_type=value_type,
+                env_rank=env_rank,
+                info_for_meta=info_for_meta,
+            )
+            return False
+
+        # ---- detection helpers ------------------------------------------
+
+        def _scan_locals(
+            self, locals_dict: Mapping[str, Any]
+        ) -> Optional[
+            Tuple[str, str, Optional[int], Optional[Mapping[str, Any]]]
+        ]:
+            for key in ("rewards", "actions", "new_obs", "observations"):
+                if key not in locals_dict:
+                    continue
+                val = locals_dict.get(key)
+                tag = scan_value_for_naninf(
+                    val,
+                    stop_on_nan=self._stop_on_nan,
+                    stop_on_inf=self._stop_on_inf,
+                )
+                if tag is not None:
+                    rank = self._first_naninf_rank(val)
+                    return (key, tag, rank, None)
+            return None
+
+        def _scan_infos(
+            self, infos: Any
+        ) -> Optional[
+            Tuple[str, str, Optional[int], Optional[Mapping[str, Any]]]
+        ]:
+            if infos is None:
+                return None
+            try:
+                infos_iter = list(infos)
+            except TypeError:
+                return None
+            for rank, info in enumerate(infos_iter):
+                if not isinstance(info, Mapping):
+                    continue
+                if bool(info.get("solver_failed")):
+                    return (
+                        "info.solver_failed",
+                        "solver_failure",
+                        rank,
+                        dict(info),
+                    )
+                for info_field in _EMERGENCY_INFO_FIELDS_TO_SCAN:
+                    if info_field not in info:
+                        continue
+                    tag = scan_value_for_naninf(
+                        info[info_field],
+                        stop_on_nan=self._stop_on_nan,
+                        stop_on_inf=self._stop_on_inf,
+                    )
+                    if tag is not None:
+                        return (
+                            f"info.{info_field}",
+                            tag,
+                            rank,
+                            dict(info),
+                        )
+            return None
+
+        def _scan_model_params(
+            self,
+        ) -> Optional[
+            Tuple[str, str, Optional[int], Optional[Mapping[str, Any]]]
+        ]:
+            try:
+                import torch
+            except ImportError:  # pragma: no cover - torch is a hard dep
+                return None
+            policy = getattr(self.model, "policy", None)
+            if policy is None:
+                return None
+            try:
+                named = list(policy.named_parameters())
+            except Exception:  # pragma: no cover - defensive
+                return None
+            for name, param in named:
+                try:
+                    finite = bool(torch.isfinite(param).all().item())
+                except Exception:  # pragma: no cover - defensive
+                    finite = True
+                if not finite:
+                    nan_present = False
+                    inf_present = False
+                    try:
+                        nan_present = bool(torch.isnan(param).any().item())
+                        inf_present = bool(torch.isinf(param).any().item())
+                    except Exception:  # pragma: no cover - defensive
+                        pass
+                    if self._stop_on_nan and nan_present:
+                        return (f"model.{name}", "NaN", None, None)
+                    if self._stop_on_inf and inf_present:
+                        return (f"model.{name}", "Inf", None, None)
+            # Also scan losses if SB3 logger has them.
+            try:
+                logger_obj = getattr(self.model, "logger", None)
+                values = getattr(logger_obj, "name_to_value", None)
+                if isinstance(values, Mapping):
+                    for key, val in values.items():
+                        if not isinstance(key, str):
+                            continue
+                        if "loss" not in key.lower():
+                            continue
+                        tag = scan_value_for_naninf(
+                            val,
+                            stop_on_nan=self._stop_on_nan,
+                            stop_on_inf=self._stop_on_inf,
+                        )
+                        if tag is not None:
+                            return (f"loss.{key}", tag, None, None)
+            except Exception:  # pragma: no cover - defensive
+                pass
+            return None
+
+        def _first_naninf_rank(self, value: Any) -> Optional[int]:
+            try:
+                import numpy as np
+
+                arr = np.asarray(value)
+                if arr.ndim == 0:
+                    return None
+                # Reduce to per-rank flat finite check.
+                bad = ~np.isfinite(
+                    arr.astype(np.float64, copy=False)
+                ).reshape(arr.shape[0], -1).all(axis=1)
+                idx = np.argmax(bad)
+                if not bool(bad[idx]):
+                    return None
+                return int(idx)
+            except Exception:  # pragma: no cover - defensive
+                return None
+
+        # ---- trigger -----------------------------------------------------
+
+        def _trigger(
+            self,
+            *,
+            field_name: str,
+            value_type: str,
+            env_rank: Optional[int],
+            info_for_meta: Optional[Mapping[str, Any]],
+        ) -> None:
+            self._triggered = True
+            self._trigger_field = field_name
+            self._trigger_value_type = value_type
+            num_timesteps = int(getattr(self.model, "num_timesteps", 0))
+            elapsed = (
+                time.time() - self._run_start_time
+                if self._run_start_time is not None
+                else None
+            )
+
+            patient_id = day_id = pair_id = None
+            episode_index = timestep_within_episode = None
+            if info_for_meta is not None:
+                patient_id = info_for_meta.get("patient_id")
+                day_id = info_for_meta.get("day_id")
+                pair_id = info_for_meta.get("pair_id")
+                ep_idx = info_for_meta.get("episode_index")
+                episode_index = (
+                    int(ep_idx) if isinstance(ep_idx, (int, float)) else None
+                )
+                t_within = info_for_meta.get("timestep")
+                timestep_within_episode = (
+                    int(t_within)
+                    if isinstance(t_within, (int, float))
+                    else None
+                )
+
+            ckpt_path = self._save_emergency_checkpoint_now(num_timesteps)
+            self._emergency_checkpoint_path = ckpt_path
+            try:
+                metadata_path = self._write_emergency_metadata_now(
+                    num_timesteps=num_timesteps,
+                    detected_field=field_name,
+                    detected_value_type=value_type,
+                    env_rank=env_rank,
+                    patient_id=patient_id,
+                    day_id=day_id,
+                    pair_id=pair_id,
+                    episode_index=episode_index,
+                    timestep_within_episode=timestep_within_episode,
+                    emergency_checkpoint_path=ckpt_path,
+                    elapsed_seconds=elapsed,
+                )
+                self._emergency_metadata_path = metadata_path
+            except Exception:  # pragma: no cover - defensive
+                logger.warning(
+                    "rl.callbacks: failed to write emergency metadata",
+                    exc_info=True,
+                )
+
+            self._announce(
+                field_name=field_name,
+                value_type=value_type,
+                env_rank=env_rank,
+                num_timesteps=num_timesteps,
+                emergency_checkpoint_path=ckpt_path,
+            )
+
+        def _save_emergency_checkpoint_now(
+            self, num_timesteps: int
+        ) -> Optional[Path]:
+            if not self._save_emergency_checkpoint:
+                return None
+            template = str(
+                self._config.emergency_stop.emergency_filename_template
+            )
+            filename = format_emergency_checkpoint_filename(
+                num_timesteps, template=template
+            )
+            target = self._paths.checkpoint_dir / filename
+            try:
+                self.model.save(str(target.with_suffix("")))
+                if not target.is_file():
+                    appended = target.with_suffix(".zip")
+                    if appended.is_file():
+                        target = appended
+                return target
+            except Exception:  # pragma: no cover - defensive
+                logger.error(
+                    "rl.callbacks: failed to save emergency checkpoint at %s; "
+                    "stopping training anyway.",
+                    target,
+                    exc_info=True,
+                )
+                print(
+                    f"[EMERGENCY STOP] Failed to save emergency checkpoint "
+                    f"at {target}. Stopping anyway.",
+                    flush=True,
+                )
+                return None
+
+        def _write_emergency_metadata_now(
+            self,
+            *,
+            num_timesteps: int,
+            detected_field: str,
+            detected_value_type: str,
+            env_rank: Optional[int],
+            patient_id: Optional[Any],
+            day_id: Optional[Any],
+            pair_id: Optional[Any],
+            episode_index: Optional[int],
+            timestep_within_episode: Optional[int],
+            emergency_checkpoint_path: Optional[Path],
+            elapsed_seconds: Optional[float],
+        ) -> Path:
+            template = str(
+                self._config.emergency_stop.emergency_metadata_template
+            )
+            filename = format_emergency_metadata_filename(
+                num_timesteps, template=template
+            )
+            metadata_path = self._paths.checkpoint_dir / filename
+            return write_emergency_metadata(
+                metadata_path=metadata_path,
+                config=self._config,
+                num_timesteps=num_timesteps,
+                detected_field=detected_field,
+                detected_value_type=detected_value_type,
+                env_rank=env_rank,
+                patient_id=patient_id,
+                day_id=day_id,
+                pair_id=pair_id,
+                episode_index=episode_index,
+                timestep_within_episode=timestep_within_episode,
+                latest_checkpoint_path=self._paths.latest_model_path,
+                emergency_checkpoint_path=emergency_checkpoint_path,
+                elapsed_seconds=elapsed_seconds,
+            )
+
+        def _announce(
+            self,
+            *,
+            field_name: str,
+            value_type: str,
+            env_rank: Optional[int],
+            num_timesteps: int,
+            emergency_checkpoint_path: Optional[Path],
+        ) -> None:
+            rank_str = (
+                f" from env rank {env_rank}"
+                if env_rank is not None
+                else ""
+            )
+            ckpt_str = (
+                f"\nEmergency checkpoint saved to: {emergency_checkpoint_path}"
+                if emergency_checkpoint_path is not None
+                else "\nEmergency checkpoint NOT saved (see log)."
+            )
+            line = (
+                "[EMERGENCY STOP]\n"
+                f"Numerical failure detected at timestep {num_timesteps:,}.\n"
+                f"Reason: {value_type} detected in {field_name}{rank_str}."
+                f"{ckpt_str}"
+            )
+            print(line, flush=True)
+            logger.error("rl.callbacks: %s", line.replace("\n", " | "))
+            log_path = (
+                self._paths.progress_log_path
+                if bool(self._config.progress.log_to_file)
+                else None
+            )
+            if log_path is not None:
+                try:
+                    _append_progress_line(log_path, line)
+                except Exception:  # pragma: no cover - defensive
+                    pass
+
+    return NumericalEmergencyStopCallback
 
 
 def _make_progress_callback_class() -> Any:
@@ -1016,14 +1498,29 @@ def _make_validation_callback_class() -> Any:
                     aggregate, weights=self._config.validation
                 )
             )
-            is_best = self._update_best_if_improved(score)
+            min_eligible = int(
+                self._config.effective_min_best_checkpoint_timestep()
+            )
+            eligible = int(num_timesteps) >= min_eligible
+            improved = False
+            if eligible:
+                improved = self._update_best_if_improved(score)
+            is_best_validation_model = bool(eligible and improved)
             best_path: Optional[Path] = None
-            if is_best:
+            if is_best_validation_model:
                 best_path = self._save_best_model(
                     num_timesteps=num_timesteps,
                     score=score,
                     aggregate=aggregate,
                 )
+
+            current_best_on_disk = (
+                str(self._paths.best_model_path)
+                if self._paths.best_model_path.is_file()
+                else ""
+            )
+            saved_this_round = str(best_path) if best_path is not None else ""
+            best_path_for_artifacts = saved_this_round or current_best_on_disk
 
             artifacts = write_validation_run_artifacts(
                 validation_dir=self._paths.validation_dir,
@@ -1032,25 +1529,29 @@ def _make_validation_callback_class() -> Any:
                 aggregate=aggregate,
                 score=score,
                 score_mode=str(self._config.validation.score_mode),
-                is_best=is_best,
+                is_best=is_best_validation_model,
                 best_score=self._best_score,
                 json_template=self._config.validation.per_run_json_template,
                 csv_template=self._config.validation.per_run_csv_template,
+                min_best_checkpoint_timestep=min_eligible,
+                eligible_for_best_checkpoint=eligible,
+                is_best_validation_model=is_best_validation_model,
+                best_validation_model_path=best_path_for_artifacts,
             )
 
             history_row: Dict[str, Any] = {
                 "num_timesteps": int(num_timesteps),
                 "timestamp_utc": datetime.now(timezone.utc).isoformat(),
                 "validation_score": float(score),
-                "is_best": int(is_best),
+                "min_best_checkpoint_timestep": min_eligible,
+                "eligible_for_best_checkpoint": int(eligible),
+                "is_best_validation_model": int(is_best_validation_model),
                 "best_validation_score_so_far": (
                     float(self._best_score)
                     if self._best_score is not None
                     else ""
                 ),
-                "best_model_path": (
-                    str(best_path) if best_path is not None else ""
-                ),
+                "best_validation_model_path": best_path_for_artifacts,
             }
             for key in DEFAULT_AGGREGATE_KEYS:
                 history_row[key] = aggregate.get(key)
@@ -1061,13 +1562,15 @@ def _make_validation_callback_class() -> Any:
             outcome = ValidationOutcome(
                 num_timesteps=int(num_timesteps),
                 score=score,
-                is_best=is_best,
+                is_best=is_best_validation_model,
                 best_score=self._best_score,
                 best_model_path=best_path,
                 aggregate=aggregate,
                 rows=rows,
                 json_path=artifacts.get("json"),
                 csv_path=artifacts.get("csv"),
+                eligible_for_best_checkpoint=bool(eligible),
+                is_best_validation_model=is_best_validation_model,
             )
             self._announce_finish(outcome, n_episodes)
             return outcome
@@ -1102,8 +1605,13 @@ def _make_validation_callback_class() -> Any:
                 if appended.is_file():
                     best = appended
             metadata = {
+                "timestep": int(num_timesteps),
                 "num_timesteps": int(num_timesteps),
                 "validation_score": float(score),
+                "min_best_checkpoint_timestep": int(
+                    self._config.effective_min_best_checkpoint_timestep()
+                ),
+                "eligible_for_best_checkpoint": True,
                 "best_validation_score_so_far": float(score),
                 "model_path": str(best),
                 "aggregate_metrics": _json_safe(dict(aggregate)),
@@ -1140,6 +1648,9 @@ def _make_validation_callback_class() -> Any:
             tbr54 = agg.get("mean_TBR_54")
             tar250 = agg.get("mean_TAR_250")
             failures = agg.get("failure_rate")
+            fail_pct = agg.get("failure_rate_percent")
+            fail_count = agg.get("failure_count")
+            term_hist = agg.get("termination_reason_counts") or {}
 
             def _fmt_pct(v: Any) -> str:
                 try:
@@ -1153,23 +1664,50 @@ def _make_validation_callback_class() -> Any:
                 except (TypeError, ValueError):
                     return "n/a"
 
+            def _fmt_fail_line() -> str:
+                try:
+                    c = int(fail_count) if fail_count is not None else int(
+                        round(float(failures) * int(n_episodes))
+                    )
+                except (TypeError, ValueError):
+                    c = -1
+                try:
+                    fp = float(fail_pct)
+                except (TypeError, ValueError):
+                    fp = float("nan")
+                if math.isfinite(fp) and c >= 0:
+                    return f"{c}/{n_episodes} episodes ({fp:.1f}%)"
+                return _fmt_rate(failures)
+
             line = (
-                f"[VAL] Finished: score={outcome.score:.3f} | "
+                f"[VAL] Finished at timestep {outcome.num_timesteps:,}: "
+                f"score={outcome.score:.3f} | "
                 f"TIR70-180={_fmt_pct(tir)} | TBR<70={_fmt_pct(tbr70)} | "
                 f"TBR<54={_fmt_pct(tbr54)} | TAR>250={_fmt_pct(tar250)} | "
-                f"failures={_fmt_rate(failures)}"
+                f"failures={_fmt_fail_line()}"
             )
             self._emit(line)
+            if term_hist:
+                self._emit(
+                    f"[VAL] episode_end_summary counts: {_json_safe(term_hist)}"
+                )
 
-            if outcome.is_best and outcome.best_model_path is not None:
-                best_line = (
-                    f"[BEST] New best validation model saved at "
-                    f"{outcome.num_timesteps:,} steps: "
+            min_eligible = int(
+                self._config.effective_min_best_checkpoint_timestep()
+            )
+            if not outcome.eligible_for_best_checkpoint:
+                self._emit(
+                    f"[VAL] Not eligible for best-checkpoint selection until "
+                    f"{min_eligible:,} steps."
+                )
+            elif outcome.is_best_validation_model and (
+                outcome.best_model_path is not None
+            ):
+                self._emit(
+                    f"[BEST] New eligible best validation model saved: "
                     f"{outcome.best_model_path}"
                 )
-                self._emit(best_line)
             else:
-                # No new best.
                 old_best = (
                     f"{self._best_score:.3f}"
                     if self._best_score is not None
@@ -1177,7 +1715,7 @@ def _make_validation_callback_class() -> Any:
                 )
                 self._emit(
                     f"[VAL] No new best model. Current score="
-                    f"{outcome.score:.3f}, best score so far={old_best}."
+                    f"{outcome.score:.3f}, best eligible score={old_best}."
                 )
 
             if self._progress_callback is not None:
@@ -1204,6 +1742,189 @@ def _make_validation_callback_class() -> Any:
     return ValidationCallback
 
 
+# -----------------------------------------------------------------------------
+# Step 11: numerical (NaN / Inf) emergency-stop helpers
+# -----------------------------------------------------------------------------
+
+
+def format_emergency_checkpoint_filename(
+    num_timesteps: int,
+    *,
+    template: str = "emergency_naninf_step_{steps:09d}.zip",
+) -> str:
+    """Return ``emergency_naninf_step_<NNN>.zip`` for the emergency model save."""
+    if int(num_timesteps) < 0:
+        raise ValueError(
+            f"num_timesteps must be >= 0, got {num_timesteps}."
+        )
+    return template.format(steps=int(num_timesteps))
+
+
+def format_emergency_metadata_filename(
+    num_timesteps: int,
+    *,
+    template: str = "emergency_naninf_step_{steps:09d}.json",
+) -> str:
+    """Return ``emergency_naninf_step_<NNN>.json`` for the emergency metadata."""
+    if int(num_timesteps) < 0:
+        raise ValueError(
+            f"num_timesteps must be >= 0, got {num_timesteps}."
+        )
+    return template.format(steps=int(num_timesteps))
+
+
+def is_finite_array(value: Any) -> bool:
+    """Return ``True`` iff every element of ``value`` is finite (no NaN / Inf).
+
+    Accepts ``None`` (returns ``True`` -- "nothing to check"), Python
+    scalars, ``numpy`` arrays, and arbitrary objects coercible to a
+    float array. Defensive: any conversion error is treated as "not
+    something we can prove is finite", and we return ``True`` so the
+    callback does not abort on weirdly-shaped objects we don't
+    recognise.
+    """
+    if value is None:
+        return True
+    try:
+        import numpy as np
+
+        if isinstance(value, (bool, str)):
+            return True
+        if isinstance(value, (int, float)):
+            return bool(np.isfinite(float(value)))
+        arr = np.asarray(value)
+        if arr.dtype == object or not np.issubdtype(arr.dtype, np.number):
+            return True
+        return bool(np.isfinite(arr).all())
+    except Exception:  # pragma: no cover - defensive
+        return True
+
+
+def scan_value_for_naninf(
+    value: Any,
+    *,
+    stop_on_nan: bool = True,
+    stop_on_inf: bool = True,
+) -> Optional[str]:
+    """Return ``"NaN"``, ``"Inf"``, or ``None`` for ``value``.
+
+    The returned tag drives the human-readable reason in the emergency
+    metadata. ``None`` is returned when the value contains no
+    non-finite entry (or when both NaN and Inf detection are disabled).
+    """
+    if value is None:
+        return None
+    try:
+        import numpy as np
+
+        if isinstance(value, (bool, str)):
+            return None
+        if isinstance(value, (int, float)):
+            arr = np.asarray([float(value)], dtype=np.float64)
+        else:
+            arr = np.asarray(value)
+            if arr.dtype == object or not np.issubdtype(arr.dtype, np.number):
+                return None
+            arr = arr.astype(np.float64, copy=False)
+        if stop_on_nan and bool(np.isnan(arr).any()):
+            return "NaN"
+        if stop_on_inf and bool(np.isinf(arr).any()):
+            return "Inf"
+        return None
+    except Exception:  # pragma: no cover - defensive
+        return None
+
+
+_EMERGENCY_INFO_FIELDS_TO_SCAN: Tuple[str, ...] = (
+    "glucose",
+    "glucose_mgdl",
+    "iob",
+    "iob_u",
+    "raw_action",
+    "safe_action",
+    "delivered_action",
+    "reward",
+    "raw_basal_multiplier",
+    "raw_micro_bolus",
+    "safe_basal_multiplier",
+    "safe_micro_bolus",
+    "scheduled_basal_u_per_h",
+    "insulin_u_per_h",
+    "total_insulin_u_this_step",
+)
+
+
+def write_emergency_metadata(
+    *,
+    metadata_path: Union[str, Path],
+    config: PPOConfig,
+    num_timesteps: int,
+    detected_field: str,
+    detected_value_type: str,
+    env_rank: Optional[int] = None,
+    patient_id: Optional[Any] = None,
+    day_id: Optional[Any] = None,
+    pair_id: Optional[Any] = None,
+    episode_index: Optional[int] = None,
+    timestep_within_episode: Optional[int] = None,
+    latest_checkpoint_path: Optional[Union[str, Path]] = None,
+    emergency_checkpoint_path: Optional[Union[str, Path]] = None,
+    elapsed_seconds: Optional[float] = None,
+    extra: Optional[Mapping[str, Any]] = None,
+) -> Path:
+    """Write the ``emergency_naninf_step_<NNN>.json`` metadata file.
+
+    Always writes a JSON file (atomic move on ``os.replace``); never
+    raises into the calling callback. Failures here are logged but
+    suppressed so the original NaN/Inf reason is not masked by an
+    unrelated I/O error.
+    """
+    payload: Dict[str, Any] = {
+        "num_timesteps": int(num_timesteps),
+        "run_mode": str(config.run_mode),
+        "experiment_name": config.experiment_name,
+        "split": str(config.observation.split_train),
+        "n_envs": config.effective_n_envs(),
+        "n_steps": config.effective_n_steps(),
+        "detected_field": str(detected_field),
+        "detected_value_type": str(detected_value_type),
+        "env_rank": (None if env_rank is None else int(env_rank)),
+        "patient_id": _json_safe(patient_id),
+        "day_id": _json_safe(day_id),
+        "pair_id": _json_safe(pair_id),
+        "episode_index": (
+            None if episode_index is None else int(episode_index)
+        ),
+        "timestep_within_episode": (
+            None
+            if timestep_within_episode is None
+            else int(timestep_within_episode)
+        ),
+        "latest_checkpoint_path": (
+            None
+            if latest_checkpoint_path is None
+            else str(latest_checkpoint_path)
+        ),
+        "emergency_checkpoint_path": (
+            None
+            if emergency_checkpoint_path is None
+            else str(emergency_checkpoint_path)
+        ),
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "elapsed_seconds": (
+            None if elapsed_seconds is None else float(elapsed_seconds)
+        ),
+        "stop_on_nan": bool(config.emergency_stop.stop_on_nan),
+        "stop_on_inf": bool(config.emergency_stop.stop_on_inf),
+        "emergency_check_model_params": bool(
+            config.emergency_stop.emergency_check_model_params
+        ),
+    }
+    if extra:
+        payload["extra"] = _json_safe(dict(extra))
+    return _atomic_write_json(metadata_path, payload)
+
+
 # Build the lazy proxies as module-level callables so users can import the
 # names directly without paying the SB3 import cost up front.
 
@@ -1226,6 +1947,12 @@ def ValidationCallback(*args: Any, **kwargs: Any) -> Any:
     return cls(*args, **kwargs)
 
 
+def NumericalEmergencyStopCallback(*args: Any, **kwargs: Any) -> Any:
+    """Lazy constructor for the SB3 NaN/Inf emergency-stop callback (Step 11)."""
+    cls = _make_numerical_emergency_callback_class()
+    return cls(*args, **kwargs)
+
+
 # -----------------------------------------------------------------------------
 # Composition helper
 # -----------------------------------------------------------------------------
@@ -1237,9 +1964,11 @@ def build_training_callbacks(
     paths: Optional[CheckpointPaths] = None,
     total_timesteps: Optional[int] = None,
     validation_env_factory: Optional[Callable[[], Any]] = None,
+    run_start_time: Optional[float] = None,
+    include_numerical_emergency_stop: Optional[bool] = None,
     extra_callbacks: Optional[Sequence[Any]] = None,
 ) -> Any:
-    """Compose Step 9 + Step 10 callbacks into a SB3 ``CallbackList``.
+    """Compose Steps 9 + 10 + 11 callbacks into a SB3 ``CallbackList``.
 
     Parameters
     ----------
@@ -1255,9 +1984,17 @@ def build_training_callbacks(
     validation_env_factory
         Optional thunk returning a single Gymnasium validation env.
         Defaults to :func:`build_validation_env_factory`.
+    run_start_time
+        Optional ``time.time()`` from the runner. Forwarded to the
+        :class:`NumericalEmergencyStopCallback` so the emergency
+        metadata records ``elapsed_seconds`` from the same wall-clock
+        baseline as ``run_summary.json``.
+    include_numerical_emergency_stop
+        Override the Step 11 callback inclusion. ``None`` (default)
+        respects ``config.emergency_stop.enabled``.
     extra_callbacks
-        Optional additional SB3 callbacks (e.g. emergency-stop in a later
-        step) appended *after* the Step 9/10 callbacks.
+        Optional additional SB3 callbacks appended *after* the
+        Steps 9 / 10 / 11 callbacks.
     """
     CallbackList = _import_callback_list()
 
@@ -1307,6 +2044,20 @@ def build_training_callbacks(
                 config,
                 cp,
                 env_factory=validation_env_factory,
+                progress_callback=progress_cb,
+            )
+        )
+
+    if include_numerical_emergency_stop is None:
+        include_emergency = bool(config.emergency_stop.enabled)
+    else:
+        include_emergency = bool(include_numerical_emergency_stop)
+    if include_emergency:
+        callbacks.append(
+            NumericalEmergencyStopCallback(
+                config,
+                cp,
+                run_start_time=run_start_time,
                 progress_callback=progress_cb,
             )
         )

@@ -205,3 +205,21 @@ def test_validate_rejects_gamma_above_one() -> None:
     cfg.hyperparams.gamma = 1.5
     with pytest.raises(ValueError, match="gamma"):
         validate_ppo_config(cfg)
+
+
+def test_min_best_checkpoint_timestep_defaults_by_run_mode() -> None:
+    assert (
+        PPOConfig(run_mode="local_debug").effective_min_best_checkpoint_timestep()
+        == 30_000
+    )
+    assert (
+        PPOConfig(run_mode="cloud_smoke").effective_min_best_checkpoint_timestep()
+        == 30_000
+    )
+    assert (
+        PPOConfig(run_mode="cloud_final").effective_min_best_checkpoint_timestep()
+        == 1_500_000
+    )
+    ovr = PPOConfig(run_mode="local_debug")
+    ovr.validation.min_best_checkpoint_timestep = 5_000
+    assert ovr.effective_min_best_checkpoint_timestep() == 5_000

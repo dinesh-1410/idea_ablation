@@ -983,8 +983,15 @@ class HovorkaGymEnv(gym.Env):
             "iob": iob_summary,
             "shield_decision": self._last_shield_decision,
             "reward_info": reward_info,
+            "reward_breakdown": reward_info.get("reward_breakdown"),
             "failure_reason": reward_info.get("failure_reason"),
         }
+        if terminated:
+            info["termination_reason"] = str(
+                reward_info.get("failure_reason") or "terminated"
+            )
+        elif truncated:
+            info["termination_reason"] = "time_limit_truncation"
         if info_safety_shield is not None:
             info["safety_shield"] = info_safety_shield
 

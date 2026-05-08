@@ -63,6 +63,42 @@ _EXCESS_INSULIN_WEIGHT: float = 0.020
 _SMOOTHNESS_WEIGHT: float = 0.050
 
 
+def _attach_reward_breakdown(
+    reward_info: Dict[str, Any],
+    *,
+    glucose_risk_penalty_cost: float,
+    glucose_cost: float,
+    below_70_cost: float,
+    below_54_cost: float,
+    above_180_cost: float,
+    above_250_cost: float,
+    excess_insulin_cost: float,
+    action_change_cost: float,
+    terminal_penalty: float,
+) -> None:
+    """Single structured view of per-step costs for logging (not used in reward math).
+
+    IOB is **not** penalised in the cost; ``iob_penalty_cost`` is always ``0``.
+    """
+    gc = float(glucose_cost)
+    h180 = float(above_180_cost)
+    h250 = float(above_250_cost)
+    reward_info["reward_breakdown"] = {
+        "glucose_risk_penalty_cost": float(glucose_risk_penalty_cost),
+        "glucose_cost": gc,
+        "glucose_only_reward": float(-gc),
+        "hypo_threshold_penalty_cost": float(below_70_cost),
+        "severe_hypo_penalty_cost": float(below_54_cost),
+        "hyperglycemia_180_penalty_cost": h180,
+        "hyperglycemia_250_penalty_cost": h250,
+        "hyperglycemia_penalty_cost_total": float(h180 + h250),
+        "insulin_excess_penalty_cost": float(excess_insulin_cost),
+        "action_change_penalty_cost": float(action_change_cost),
+        "iob_penalty_cost": 0.0,
+        "terminal_penalty": float(terminal_penalty),
+    }
+
+
 def _delivered_insulin_step_u(
     basal_multiplier: float,
     micro_bolus_u: float,
@@ -136,6 +172,18 @@ def compute_reward(
         reward_info["total_cost"] = 0.0
         reward_info["terminal_penalty"] = float(TERMINAL_PENALTY)
         reward_info["excess_insulin_cost"] = None
+        _attach_reward_breakdown(
+            reward_info,
+            glucose_risk_penalty_cost=0.0,
+            glucose_cost=0.0,
+            below_70_cost=0.0,
+            below_54_cost=0.0,
+            above_180_cost=0.0,
+            above_250_cost=0.0,
+            excess_insulin_cost=0.0,
+            action_change_cost=0.0,
+            terminal_penalty=float(TERMINAL_PENALTY),
+        )
         return -TERMINAL_PENALTY, True, reward_info
 
     if not np.isfinite(glucose_mgdl):
@@ -143,6 +191,18 @@ def compute_reward(
         reward_info["total_cost"] = 0.0
         reward_info["terminal_penalty"] = float(TERMINAL_PENALTY)
         reward_info["excess_insulin_cost"] = None
+        _attach_reward_breakdown(
+            reward_info,
+            glucose_risk_penalty_cost=0.0,
+            glucose_cost=0.0,
+            below_70_cost=0.0,
+            below_54_cost=0.0,
+            above_180_cost=0.0,
+            above_250_cost=0.0,
+            excess_insulin_cost=0.0,
+            action_change_cost=0.0,
+            terminal_penalty=float(TERMINAL_PENALTY),
+        )
         return -TERMINAL_PENALTY, True, reward_info
 
     if glucose_mgdl <= 0.0:
@@ -150,6 +210,18 @@ def compute_reward(
         reward_info["total_cost"] = 0.0
         reward_info["terminal_penalty"] = float(TERMINAL_PENALTY)
         reward_info["excess_insulin_cost"] = None
+        _attach_reward_breakdown(
+            reward_info,
+            glucose_risk_penalty_cost=0.0,
+            glucose_cost=0.0,
+            below_70_cost=0.0,
+            below_54_cost=0.0,
+            above_180_cost=0.0,
+            above_250_cost=0.0,
+            excess_insulin_cost=0.0,
+            action_change_cost=0.0,
+            terminal_penalty=float(TERMINAL_PENALTY),
+        )
         return -TERMINAL_PENALTY, True, reward_info
 
     f_g = kovatchev_f(glucose_mgdl)
@@ -230,6 +302,19 @@ def compute_reward(
 
     reward_info["terminal_penalty"] = float(terminal_penalty)
     reward_info["failure_reason"] = failure_reason
+
+    _attach_reward_breakdown(
+        reward_info,
+        glucose_risk_penalty_cost=float(risk_cost),
+        glucose_cost=glucose_cost,
+        below_70_cost=below_70_cost,
+        below_54_cost=below_54_cost,
+        above_180_cost=above_180_cost,
+        above_250_cost=above_250_cost,
+        excess_insulin_cost=excess_insulin_cost,
+        action_change_cost=smoothness_cost,
+        terminal_penalty=float(terminal_penalty),
+    )
 
     return float(reward), bool(terminated), reward_info
 

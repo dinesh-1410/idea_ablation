@@ -6,6 +6,7 @@ trainer.
 """
 from __future__ import annotations
 
+import csv
 import json
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
@@ -21,9 +22,14 @@ from src.rl.callbacks import (
     ValidationCallback,
     ValidationOutcome,
     format_checkpoint_step_filename,
+    format_emergency_checkpoint_filename,
+    format_emergency_metadata_filename,
+    is_finite_array,
     prune_numbered_checkpoints,
     remaining_timesteps_for_resume,
     resolve_checkpoint_to_load,
+    scan_value_for_naninf,
+    write_emergency_metadata,
     write_resume_metadata,
     write_validation_history_row,
     write_validation_run_artifacts,
@@ -102,6 +108,18 @@ def test_validation_score_matches_specification_example() -> None:
     assert compute_validation_score(metrics) == pytest.approx(52.5)
 
 
+def test_validation_score_scales_failure_as_percent_not_fraction() -> None:
+    """failure_rate=0.9 must penalise like 90 percentage points, not 0.9."""
+    metrics = {
+        "mean_TIR_70_180": 100.0,
+        "mean_TBR_70": 0.0,
+        "mean_TBR_54": 0.0,
+        "mean_TAR_250": 0.0,
+        "failure_rate": 0.9,
+    }
+    assert compute_validation_score(metrics) == pytest.approx(10.0)
+
+
 def test_validation_score_handles_missing_or_nonfinite_metrics() -> None:
     metrics = {
         "mean_TIR_70_180": float("nan"),
@@ -138,6 +156,8 @@ def test_aggregate_drops_nonfinite_episodes() -> None:
     assert aggregate["n_episodes"] == 2
     assert aggregate["mean_TIR_70_180"] == pytest.approx(70.0)
     assert aggregate["failure_rate"] == pytest.approx(0.5)
+    assert aggregate["failure_count"] == 1
+    assert aggregate["failure_rate_percent"] == pytest.approx(50.0)
 
 
 # -----------------------------------------------------------------------------
@@ -384,9 +404,11 @@ def test_write_validation_history_row_creates_header_and_appends(
         "num_timesteps": 100_000,
         "timestamp_utc": "2026-05-08T10:00:00+00:00",
         "validation_score": 52.5,
-        "is_best": 1,
+        "min_best_checkpoint_timestep": 30_000,
+        "eligible_for_best_checkpoint": 1,
+        "is_best_validation_model": 1,
         "best_validation_score_so_far": 52.5,
-        "best_model_path": str(tmp_path / "best.zip"),
+        "best_validation_model_path": str(tmp_path / "best.zip"),
         "mean_TIR_70_180": 65.0,
         "mean_TBR_70": 3.0,
         "mean_TBR_54": 0.5,
@@ -403,11 +425,15 @@ def test_write_validation_history_row_creates_header_and_appends(
 
     text = history.read_text(encoding="utf-8")
     lines = text.strip().splitlines()
-    # header + 2 rows
     assert len(lines) == 3
-    assert lines[0].startswith("num_timesteps,")
-    assert "100000,2026-05-08T10:00:00+00:00,52.5,1," in text
-    assert "200000," in text
+    assert "min_best_checkpoint_timestep" in lines[0]
+    assert "is_best_validation_model" in lines[0]
+    with history.open("r", encoding="utf-8") as fh:
+        parsed = list(csv.DictReader(fh))
+    assert parsed[0]["num_timesteps"] == "100000"
+    assert parsed[0]["min_best_checkpoint_timestep"] == "30000"
+    assert parsed[0]["is_best_validation_model"] == "1"
+    assert parsed[1]["num_timesteps"] == "200000"
 
 
 def test_write_validation_run_artifacts_writes_json_and_csv(tmp_path: Path) -> None:
@@ -436,6 +462,9 @@ def test_write_validation_run_artifacts_writes_json_and_csv(tmp_path: Path) -> N
     assert payload["num_timesteps"] == 300_000
     assert payload["validation_score"] == 42.0
     assert payload["is_best"] is True
+    assert payload["is_best_validation_model"] is True
+    assert payload["eligible_for_best_checkpoint"] is True
+    assert payload["min_best_checkpoint_timestep"] == 0
     assert payload["aggregate"]["n_episodes"] == 2
     assert len(payload["episodes"]) == 2
     csv_text = artifacts["csv"].read_text(encoding="utf-8")
@@ -514,11 +543,37 @@ class _DummyValidationEnv(gym.Env):
         glucose = pattern[self._step]
         self._step += 1
         terminated = self._step >= len(pattern)
+        gcost = 0.1 if 70.0 <= glucose <= 180.0 else 1.0
+        a = np.asarray(action, dtype=np.float64).reshape(-1)
+        rb = float(a[0]) if a.size > 0 else 0.8
+        rbol = float(a[1]) if a.size > 1 else 0.0
         info: Dict[str, Any] = {
             "glucose_mgdl": glucose,
+            "raw_basal_multiplier": rb,
+            "raw_micro_bolus_u": rbol,
+            "delivered_basal_multiplier": rb,
+            "delivered_micro_bolus_u": rbol,
             "total_insulin_u_this_step": 0.05,
+            "basal_units_this_step": 0.03,
             "shield_intervened": False,
             "solver_success": True,
+            "reward_breakdown": {
+                "glucose_risk_penalty_cost": 0.01,
+                "glucose_only_reward": -gcost,
+                "hypo_threshold_penalty_cost": max(0.0, 70.0 - glucose) / 70.0,
+                "severe_hypo_penalty_cost": max(0.0, 54.0 - glucose) / 54.0,
+                "hyperglycemia_180_penalty_cost": max(0.0, glucose - 180.0)
+                / 180.0,
+                "hyperglycemia_250_penalty_cost": max(0.0, glucose - 250.0)
+                / 250.0,
+                "hyperglycemia_penalty_cost_total": max(0.0, glucose - 180.0)
+                / 180.0
+                + max(0.0, glucose - 250.0) / 250.0,
+                "insulin_excess_penalty_cost": 0.01,
+                "action_change_penalty_cost": 0.02,
+                "iob_penalty_cost": 0.0,
+                "terminal_penalty": 200.0 if terminated and glucose < 40 else 0.0,
+            },
         }
         reward = 1.0 if 70.0 <= glucose <= 180.0 else -1.0
         return (
@@ -570,6 +625,43 @@ def test_run_validation_episode_metadata_threaded() -> None:
     assert row["patient_id"] == "p0"
     assert row["pair_id"] == "pair_0"
     assert row["episode_length"] == 5
+    assert row["reward_per_step"] == pytest.approx(
+        float(row["total_reward"]) / 5.0
+    )
+    assert row["glucose_only_reward_total"] != pytest.approx(0.0)
+    assert row["hypo_threshold_penalty_total"] >= 0.0
+
+
+def test_run_validation_episode_action_collector_matches_steps() -> None:
+    from src.rl.validation import ActionStepCollector, aggregate_action_step_collector
+
+    env = _DummyValidationEnv()
+    col = ActionStepCollector()
+    metrics = run_validation_episode(
+        env, _DummyModel(), episode_index=0, action_collector=col
+    )
+    agg = aggregate_action_step_collector(col)
+    assert int(agg["n_raw_action_steps"]) == int(metrics.episode_length)
+    assert agg["fraction_actions_exactly_baseline_or_near_baseline"] == pytest.approx(
+        1.0
+    )
+
+
+def test_parse_training_monitor_episodes_reads_r_l_rows(tmp_path: Path) -> None:
+    from src.rl.validation import parse_training_monitor_episodes
+
+    csv_path = tmp_path / "monitor_train_rank000.monitor.csv"
+    csv_path.write_text(
+        "# metadata line\nr,l,t\n10.5,100,0.0\n-3.2,50,1.0\n",
+        encoding="utf-8",
+    )
+    rows = parse_training_monitor_episodes(
+        tmp_path, split="train", n_envs=1
+    )
+    assert len(rows) == 2
+    assert rows[0]["episode_total_reward"] == pytest.approx(10.5)
+    assert rows[0]["episode_length"] == 100
+    assert rows[0]["reward_per_step"] == pytest.approx(0.105)
 
 
 def test_episode_metrics_handles_zero_step_episode() -> None:
@@ -585,26 +677,36 @@ def test_episode_metrics_handles_zero_step_episode() -> None:
 # -----------------------------------------------------------------------------
 
 
-def test_callbacks_module_does_not_implement_emergency_stop_on_metrics() -> None:
-    """Step 9/10 must not gate training on validation metrics.
+def test_callbacks_module_does_not_implement_metric_based_emergency_stop() -> None:
+    """Steps 9 / 10 / 11 must not gate training on validation metrics.
 
-    NaN/Inf emergency-stop is a separate later step; this test is a
-    structural guard so a future refactor doesn't accidentally reintroduce
-    metric-based stopping here.
+    Numerical NaN/Inf emergency-stop is allowed (Step 11), but training
+    must never abort because TIR is low / TBR is high / the validation
+    score is bad / shield interventions are frequent / the model is
+    "not improving". This is a structural guard so a future refactor
+    cannot accidentally reintroduce metric-based stopping here.
     """
     from src.rl import callbacks
 
     src = Path(callbacks.__file__).read_text(encoding="utf-8").lower()
+    # Forbidden: any phrasing that would imply stopping training on
+    # validation / clinical metrics.
     forbidden_substrings = (
-        "emergency_stop",
-        "early_stop",
+        "stop_on_low_tir",
+        "stop_on_high_tbr",
+        "stop_on_bad_score",
+        "stop_on_validation_score",
+        "stop_on_validation_metric",
+        "validation_metric_emergency_stop",
+        "tir_emergency_stop",
+        "tbr_emergency_stop",
         "early stopping",
-        "abort training",
-        "stop training due to",
+        "early_stopping_on_validation",
     )
     for needle in forbidden_substrings:
         assert needle not in src, (
-            f"src/rl/callbacks.py must not contain {needle!r} in Step 9/10"
+            f"src/rl/callbacks.py must not contain {needle!r}; validation "
+            "metrics are only for checkpoint selection and reporting."
         )
 
 
@@ -614,7 +716,7 @@ def test_callbacks_module_does_not_implement_emergency_stop_on_metrics() -> None
 
 
 @requires_sb3
-def test_build_training_callbacks_composes_three_callbacks(tmp_path: Path) -> None:
+def test_build_training_callbacks_composes_all_callbacks(tmp_path: Path) -> None:
     from src.rl.callbacks import build_training_callbacks
     from stable_baselines3.common.callbacks import CallbackList
 
@@ -629,8 +731,8 @@ def test_build_training_callbacks_composes_three_callbacks(tmp_path: Path) -> No
     )
     assert isinstance(cb_list, CallbackList)
     inner = list(cb_list.callbacks)
-    # progress + checkpoint + validation
-    assert len(inner) == 3
+    # progress + checkpoint + validation + numerical emergency stop
+    assert len(inner) == 4
 
 
 @requires_sb3
@@ -648,5 +750,413 @@ def test_build_training_callbacks_disables_validation_when_off(
         total_timesteps=100_000,
     )
     inner = list(cb_list.callbacks)
-    # progress + checkpoint only
-    assert len(inner) == 2
+    # progress + checkpoint + numerical emergency stop
+    assert len(inner) == 3
+
+
+# -----------------------------------------------------------------------------
+# Step 11: numerical (NaN / Inf) emergency-stop callback tests
+# -----------------------------------------------------------------------------
+
+
+def test_format_emergency_checkpoint_filename() -> None:
+    assert (
+        format_emergency_checkpoint_filename(123_456)
+        == "emergency_naninf_step_000123456.zip"
+    )
+    assert (
+        format_emergency_metadata_filename(123_456)
+        == "emergency_naninf_step_000123456.json"
+    )
+
+
+def test_format_emergency_filenames_reject_negative() -> None:
+    with pytest.raises(ValueError, match=">= 0"):
+        format_emergency_checkpoint_filename(-1)
+    with pytest.raises(ValueError, match=">= 0"):
+        format_emergency_metadata_filename(-1)
+
+
+def test_is_finite_array_handles_python_scalars_and_arrays() -> None:
+    assert is_finite_array(None) is True
+    assert is_finite_array(0.0) is True
+    assert is_finite_array(float("nan")) is False
+    assert is_finite_array(float("inf")) is False
+    assert is_finite_array(np.array([1.0, 2.0, 3.0])) is True
+    assert is_finite_array(np.array([1.0, np.nan, 3.0])) is False
+    assert is_finite_array(np.array([1.0, np.inf, 3.0])) is False
+    # Strings and unknown objects: treat as 'not something we can check'.
+    assert is_finite_array("hello") is True
+    assert is_finite_array({"foo": "bar"}) is True
+
+
+def test_scan_value_for_naninf_reports_nan_or_inf() -> None:
+    assert scan_value_for_naninf(np.array([1.0, 2.0])) is None
+    assert scan_value_for_naninf(np.array([np.nan, 2.0])) == "NaN"
+    assert scan_value_for_naninf(np.array([np.inf, 2.0])) == "Inf"
+    assert scan_value_for_naninf(float("nan")) == "NaN"
+    assert scan_value_for_naninf(float("inf")) == "Inf"
+    # Disabled flags suppress detection.
+    assert (
+        scan_value_for_naninf(
+            np.array([np.nan, 2.0]), stop_on_nan=False, stop_on_inf=False
+        )
+        is None
+    )
+    assert (
+        scan_value_for_naninf(np.array([np.nan]), stop_on_nan=False) is None
+    )
+    assert scan_value_for_naninf(np.array([np.inf]), stop_on_inf=False) is None
+
+
+def test_write_emergency_metadata_writes_expected_fields(tmp_path: Path) -> None:
+    cfg = PPOConfig(total_timesteps=100_000, experiment_name="exp_emergency")
+    metadata_path = tmp_path / "emergency_naninf_step_000123456.json"
+    written = write_emergency_metadata(
+        metadata_path=metadata_path,
+        config=cfg,
+        num_timesteps=123_456,
+        detected_field="info.glucose",
+        detected_value_type="NaN",
+        env_rank=3,
+        patient_id="p7",
+        day_id="d4",
+        pair_id="pair_07_04",
+        episode_index=12,
+        timestep_within_episode=87,
+        latest_checkpoint_path=tmp_path / "latest_model.zip",
+        emergency_checkpoint_path=metadata_path.with_suffix(".zip"),
+        elapsed_seconds=42.5,
+    )
+    assert written.is_file()
+    payload = json.loads(written.read_text(encoding="utf-8"))
+    assert payload["num_timesteps"] == 123_456
+    assert payload["detected_field"] == "info.glucose"
+    assert payload["detected_value_type"] == "NaN"
+    assert payload["env_rank"] == 3
+    assert payload["patient_id"] == "p7"
+    assert payload["day_id"] == "d4"
+    assert payload["pair_id"] == "pair_07_04"
+    assert payload["episode_index"] == 12
+    assert payload["timestep_within_episode"] == 87
+    assert payload["elapsed_seconds"] == pytest.approx(42.5)
+    assert payload["stop_on_nan"] is True
+    assert payload["stop_on_inf"] is True
+    assert payload["emergency_check_model_params"] is True
+
+
+# ---- End-to-end callback trip checks (no SB3 BaseCallback dependency) -------
+# We exercise the same private hooks SB3 would call on the callback to keep
+# these tests fast and deterministic. Each test builds the lazy SB3
+# constructor via NumericalEmergencyStopCallback(...) which still requires
+# SB3 (BaseCallback subclassing) so we gate them on requires_sb3.
+
+
+class _FakeModel:
+    """Minimal stand-in for an SB3 PPO model.
+
+    Provides the attributes the emergency callback touches:
+    ``num_timesteps``, ``policy.named_parameters()``, ``logger``,
+    ``save(path)``.
+    """
+
+    def __init__(
+        self,
+        *,
+        num_timesteps: int = 1_000,
+        nan_param: bool = False,
+    ) -> None:
+        self.num_timesteps = int(num_timesteps)
+        self._save_calls: List[str] = []
+
+        class _Policy:
+            def __init__(self, broken: bool) -> None:
+                self._broken = broken
+
+            def named_parameters(self) -> List[Tuple[str, Any]]:
+                try:
+                    import torch
+                except ImportError:  # pragma: no cover
+                    return []
+                weights = torch.zeros(2, 2)
+                if self._broken:
+                    weights[0, 0] = float("nan")
+                return [("policy.fake_layer.weight", weights)]
+
+        class _Logger:
+            def __init__(self) -> None:
+                self.name_to_value: Dict[str, float] = {}
+
+        self.policy = _Policy(nan_param)
+        self.logger = _Logger()
+
+    @property
+    def save_calls(self) -> List[str]:
+        return list(self._save_calls)
+
+    def save(self, path: str) -> None:
+        # Mimic SB3 save: write a minimal zip-like file.
+        target = Path(path).with_suffix(".zip")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"fake-zip")
+        self._save_calls.append(str(target))
+
+
+def _build_emergency_callback(
+    tmp_path: Path,
+    *,
+    cfg: PPOConfig | None = None,
+    fake_model: _FakeModel | None = None,
+) -> Tuple[Any, _FakeModel, CheckpointPaths]:
+    from src.rl.callbacks import NumericalEmergencyStopCallback
+
+    cfg = cfg or PPOConfig(experiment_name="exp_emergency")
+    paths = _checkpoint_paths_for_tmp(tmp_path)
+    paths.ensure_directories()
+    cb = NumericalEmergencyStopCallback(cfg, paths)
+    model = fake_model or _FakeModel()
+    cb.model = model  # type: ignore[attr-defined]
+    cb.locals = {}  # type: ignore[attr-defined]
+    cb._on_training_start()  # type: ignore[attr-defined]
+    return cb, model, paths
+
+
+@requires_sb3
+def test_emergency_callback_trips_on_nan_reward(tmp_path: Path) -> None:
+    cb, model, paths = _build_emergency_callback(tmp_path)
+    cb.locals = {  # type: ignore[attr-defined]
+        "rewards": np.array([0.5, float("nan")], dtype=np.float64),
+        "dones": np.array([False, False]),
+        "infos": [{"glucose": 110.0}, {"glucose": 120.0}],
+    }
+    keep_going = cb._on_step()  # type: ignore[attr-defined]
+    assert keep_going is False
+    assert cb.triggered is True
+    assert cb.trigger_field == "rewards"
+    assert cb.trigger_value_type == "NaN"
+    assert cb.emergency_checkpoint_path is not None
+    assert cb.emergency_checkpoint_path.is_file()
+    assert cb.emergency_metadata_path is not None
+    payload = json.loads(
+        cb.emergency_metadata_path.read_text(encoding="utf-8")
+    )
+    assert payload["detected_field"] == "rewards"
+    assert payload["detected_value_type"] == "NaN"
+
+
+@requires_sb3
+def test_emergency_callback_trips_on_inf_reward(tmp_path: Path) -> None:
+    cb, _, _ = _build_emergency_callback(tmp_path)
+    cb.locals = {  # type: ignore[attr-defined]
+        "rewards": np.array([float("inf"), 0.0], dtype=np.float64),
+        "dones": np.array([False, False]),
+        "infos": [{}, {}],
+    }
+    assert cb._on_step() is False  # type: ignore[attr-defined]
+    assert cb.triggered is True
+    assert cb.trigger_value_type == "Inf"
+
+
+@requires_sb3
+def test_emergency_callback_trips_on_nan_glucose_in_info(tmp_path: Path) -> None:
+    cb, _, _ = _build_emergency_callback(tmp_path)
+    cb.locals = {  # type: ignore[attr-defined]
+        "rewards": np.array([0.0, 0.0], dtype=np.float64),
+        "dones": np.array([False, False]),
+        "infos": [
+            {"glucose": 120.0, "patient_id": "p_ok"},
+            {
+                "glucose": float("nan"),
+                "patient_id": "p_bad",
+                "day_id": "d_bad",
+                "env_rank": 1,
+                "episode_index": 4,
+                "timestep": 27,
+            },
+        ],
+    }
+    assert cb._on_step() is False  # type: ignore[attr-defined]
+    assert cb.trigger_field == "info.glucose"
+    assert cb.trigger_value_type == "NaN"
+    payload = json.loads(
+        cb.emergency_metadata_path.read_text(encoding="utf-8")
+    )
+    assert payload["env_rank"] == 1
+    assert payload["patient_id"] == "p_bad"
+    assert payload["day_id"] == "d_bad"
+    assert payload["episode_index"] == 4
+    assert payload["timestep_within_episode"] == 27
+
+
+@requires_sb3
+def test_emergency_callback_trips_on_inf_iob_in_info(tmp_path: Path) -> None:
+    cb, _, _ = _build_emergency_callback(tmp_path)
+    cb.locals = {  # type: ignore[attr-defined]
+        "rewards": np.array([0.0, 0.0], dtype=np.float64),
+        "dones": np.array([False, False]),
+        "infos": [
+            {"glucose": 110.0, "iob": 1.5},
+            {"glucose": 120.0, "iob_u": float("inf")},
+        ],
+    }
+    assert cb._on_step() is False  # type: ignore[attr-defined]
+    assert cb.trigger_field == "info.iob_u"
+    assert cb.trigger_value_type == "Inf"
+
+
+@requires_sb3
+def test_emergency_callback_trips_on_nan_action(tmp_path: Path) -> None:
+    cb, _, _ = _build_emergency_callback(tmp_path)
+    cb.locals = {  # type: ignore[attr-defined]
+        "actions": np.array(
+            [[0.8, 0.0], [float("nan"), 0.0]], dtype=np.float64
+        ),
+        "rewards": np.array([0.0, 0.0]),
+        "dones": np.array([False, False]),
+        "infos": [{}, {}],
+    }
+    assert cb._on_step() is False  # type: ignore[attr-defined]
+    assert cb.trigger_field == "actions"
+    assert cb.trigger_value_type == "NaN"
+
+
+@requires_sb3
+def test_emergency_callback_does_not_trip_on_finite_step(tmp_path: Path) -> None:
+    cb, _, _ = _build_emergency_callback(tmp_path)
+    cb.locals = {  # type: ignore[attr-defined]
+        "actions": np.array([[0.8, 0.0], [0.9, 0.0]], dtype=np.float64),
+        "rewards": np.array([0.5, 0.4], dtype=np.float64),
+        "dones": np.array([False, False]),
+        "infos": [
+            {"glucose": 120.0, "iob": 1.5, "solver_failed": False},
+            {"glucose": 130.0, "iob": 1.6, "solver_failed": False},
+        ],
+    }
+    assert cb._on_step() is True  # type: ignore[attr-defined]
+    assert cb.triggered is False
+    assert cb.emergency_checkpoint_path is None
+
+
+@requires_sb3
+def test_emergency_callback_does_not_trip_on_bad_validation_metrics(
+    tmp_path: Path,
+) -> None:
+    """Validation metrics never trigger numerical emergency stop."""
+    cb, _, _ = _build_emergency_callback(tmp_path)
+    # Even if we feed catastrophic-looking validation metrics through
+    # the callback's external surface, the numerical emergency callback
+    # must not abort training.
+    cb.locals = {  # type: ignore[attr-defined]
+        "rewards": np.array([0.0, 0.0], dtype=np.float64),
+        "dones": np.array([False, False]),
+        "infos": [
+            {
+                "glucose": 50.0,  # severely hypoglycemic, but finite
+                "iob": 5.0,
+                "validation_score": -1000.0,
+                "mean_TBR_70": 95.0,
+                "mean_TIR_70_180": 5.0,
+                "failure_rate": 1.0,
+            },
+            {
+                "glucose": 60.0,
+                "iob": 4.5,
+                "validation_score": -500.0,
+            },
+        ],
+    }
+    assert cb._on_step() is True  # type: ignore[attr-defined]
+    assert cb.triggered is False
+
+
+@requires_sb3
+def test_emergency_callback_disabled_does_not_trip(tmp_path: Path) -> None:
+    cfg = PPOConfig(experiment_name="exp_emergency_off")
+    cfg.emergency_stop.enabled = False
+    cb, _, _ = _build_emergency_callback(tmp_path, cfg=cfg)
+    cb.locals = {  # type: ignore[attr-defined]
+        "rewards": np.array([float("nan"), 0.0], dtype=np.float64),
+        "dones": np.array([False, False]),
+        "infos": [{}, {}],
+    }
+    assert cb._on_step() is True  # type: ignore[attr-defined]
+    assert cb.triggered is False
+
+
+@requires_sb3
+def test_emergency_callback_writes_metadata_with_emergency_checkpoint(
+    tmp_path: Path,
+) -> None:
+    cb, model, paths = _build_emergency_callback(tmp_path)
+    cb.locals = {  # type: ignore[attr-defined]
+        "rewards": np.array([float("inf"), 0.0], dtype=np.float64),
+        "dones": np.array([False, False]),
+        "infos": [{}, {}],
+    }
+    cb._on_step()  # type: ignore[attr-defined]
+    assert cb.emergency_checkpoint_path is not None
+    assert cb.emergency_checkpoint_path.parent == paths.checkpoint_dir
+    expected_zip = paths.checkpoint_dir / format_emergency_checkpoint_filename(
+        int(model.num_timesteps)
+    )
+    expected_json = paths.checkpoint_dir / format_emergency_metadata_filename(
+        int(model.num_timesteps)
+    )
+    assert expected_zip.is_file()
+    assert expected_json.is_file()
+
+
+# -----------------------------------------------------------------------------
+# Step 11: build_training_callbacks composition with emergency stop
+# -----------------------------------------------------------------------------
+
+
+@requires_sb3
+def test_build_training_callbacks_includes_emergency_when_enabled(
+    tmp_path: Path,
+) -> None:
+    from src.rl.callbacks import build_training_callbacks
+
+    cfg = PPOConfig(experiment_name="exp_callbacks_emergency_on")
+    cfg.paths.experiment_output_root = tmp_path
+    cfg.total_timesteps = 100_000
+    cb_list = build_training_callbacks(
+        cfg,
+        total_timesteps=100_000,
+        validation_env_factory=lambda: _DummyValidationEnv(),
+    )
+    inner = list(cb_list.callbacks)
+    # progress + checkpoint + validation + emergency = 4
+    assert len(inner) == 4
+
+
+@requires_sb3
+def test_build_training_callbacks_excludes_emergency_when_disabled(
+    tmp_path: Path,
+) -> None:
+    from src.rl.callbacks import build_training_callbacks
+
+    cfg = PPOConfig(experiment_name="exp_callbacks_emergency_off")
+    cfg.paths.experiment_output_root = tmp_path
+    cfg.total_timesteps = 100_000
+    cfg.emergency_stop.enabled = False
+    cb_list = build_training_callbacks(
+        cfg,
+        total_timesteps=100_000,
+        validation_env_factory=lambda: _DummyValidationEnv(),
+    )
+    inner = list(cb_list.callbacks)
+    # progress + checkpoint + validation
+    assert len(inner) == 3
+
+
+# -----------------------------------------------------------------------------
+# Step 11: local_debug smoke target now defaults to 45,000 timesteps
+# -----------------------------------------------------------------------------
+
+
+def test_local_debug_smoke_total_timesteps_is_45_000() -> None:
+    cfg = PPOConfig(run_mode="local_debug")
+    runtime = cfg.resolved_run_mode()
+    assert runtime.smoke_total_timesteps == 45_000
+    assert cfg.effective_total_timesteps() == 45_000

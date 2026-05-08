@@ -2,8 +2,9 @@
 
 These tests do NOT call ``model.learn()``. They build (and immediately drop)
 an SB3 PPO model on a tiny dummy env, verify space validation, save/load
-helpers, and policy_kwargs. SB3 / torch are optional -- model-construction
-tests are skipped when those packages are missing.
+helpers, and policy_kwargs. If stable-baselines3 / torch are not installed,
+model-construction tests are skipped. The ``tensorboard`` package is required
+to start pytest (see ``tests/conftest.py``).
 """
 from __future__ import annotations
 
