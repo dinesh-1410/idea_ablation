@@ -466,6 +466,55 @@ class PPOConservativePolicyInitConfig:
 
 
 @dataclass
+class PPOCloudVecEnvConfig:
+    """Step 8: cloud SubprocVecEnv configuration knobs.
+
+    Owned settings:
+
+    - ``subproc_start_method``  -- multiprocessing start method
+      (``"forkserver"`` by default, fall back to ``"spawn"`` on platforms
+      without forkserver such as Windows).
+    - ``allow_cloud_dummy_fallback`` -- when SubprocVecEnv construction
+      fails, only ``cloud_smoke`` may degrade to ``DummyVecEnv`` and only
+      when this flag is explicitly ``True``. ``cloud_final`` always raises.
+    - ``reserve_cpus_for_main`` -- number of CPUs reserved for the main
+      PPO process / coordination overhead (default ``1``).
+    - ``cloud_n_env_candidates`` -- candidate ``n_envs`` choices in
+      descending order; the largest one that satisfies
+      ``candidate <= usable_workers`` and
+      ``ROLLOUT_TOTAL_BATCH_SIZE % candidate == 0`` is picked.
+    - ``allow_oversubscription`` -- when ``True``, a manual ``n_envs``
+      override is allowed to exceed ``usable_workers`` (validated against
+      the rollout invariant either way).
+    """
+
+    subproc_start_method: str = "forkserver"
+    allow_cloud_dummy_fallback: bool = False
+    reserve_cpus_for_main: int = 1
+    cloud_n_env_candidates: Tuple[int, ...] = (16, 12, 8, 6, 4, 3, 2, 1)
+    allow_oversubscription: bool = False
+
+    def __post_init__(self) -> None:
+        if int(self.reserve_cpus_for_main) < 0:
+            raise ValueError(
+                "reserve_cpus_for_main must be >= 0; got "
+                f"{self.reserve_cpus_for_main}."
+            )
+        if not self.cloud_n_env_candidates:
+            raise ValueError("cloud_n_env_candidates must be non-empty.")
+        if any(int(c) <= 0 for c in self.cloud_n_env_candidates):
+            raise ValueError(
+                "cloud_n_env_candidates entries must be positive; got "
+                f"{tuple(self.cloud_n_env_candidates)}."
+            )
+        if str(self.subproc_start_method) not in ("forkserver", "spawn", "fork"):
+            raise ValueError(
+                "subproc_start_method must be one of "
+                f"('forkserver', 'spawn', 'fork'); got {self.subproc_start_method!r}."
+            )
+
+
+@dataclass
 class PPOReproducibilityConfig:
     global_seed: int = 42
     numpy_seed: Optional[int] = None
@@ -498,6 +547,9 @@ class PPOConfig:
     emergency_stop: PPOEmergencyStopConfig = field(default_factory=PPOEmergencyStopConfig)
     initial_policy: PPOConservativePolicyInitConfig = field(
         default_factory=PPOConservativePolicyInitConfig
+    )
+    cloud_vec_env: PPOCloudVecEnvConfig = field(
+        default_factory=PPOCloudVecEnvConfig
     )
     reproducibility: PPOReproducibilityConfig = field(
         default_factory=PPOReproducibilityConfig
@@ -882,6 +934,12 @@ def ppo_config_to_mapping(cfg: PPOConfig) -> dict[str, Any]:
         "initial_micro_bolus": float(cfg.action.initial_micro_bolus),
         "initial_action_mean": list(cfg.initial_action_mean()),
         "initial_log_std": float(cfg.initial_policy.initial_log_std),
+        "subproc_start_method": str(cfg.cloud_vec_env.subproc_start_method),
+        "allow_cloud_dummy_fallback": bool(
+            cfg.cloud_vec_env.allow_cloud_dummy_fallback
+        ),
+        "reserve_cpus_for_main": int(cfg.cloud_vec_env.reserve_cpus_for_main),
+        "cloud_n_env_candidates": list(cfg.cloud_vec_env.cloud_n_env_candidates),
     }
     return safe
 
