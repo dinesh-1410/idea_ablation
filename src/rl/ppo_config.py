@@ -446,6 +446,26 @@ class PPOEmergencyStopConfig:
 
 
 @dataclass
+class PPOConservativePolicyInitConfig:
+    """Step 6: bias the *initial* PPO actor toward a conservative action.
+
+    Biasing happens **once** when a brand-new PPO model is created, and only
+    affects the actor's initial mean and log-std. PPO is free to update both
+    during learning. Resumed checkpoints are NOT re-biased -- their saved
+    weights are preserved as-is.
+
+    The conservative target is taken from
+    :attr:`PPOActionConfig.initial_basal_multiplier` and
+    :attr:`PPOActionConfig.initial_micro_bolus` (default ``[0.8, 0.0]`` in
+    environment action units), so this dataclass only owns the toggle and the
+    initial log-std.
+    """
+
+    use_conservative_policy_init: bool = True
+    initial_log_std: float = -3.5
+
+
+@dataclass
 class PPOReproducibilityConfig:
     global_seed: int = 42
     numpy_seed: Optional[int] = None
@@ -476,6 +496,9 @@ class PPOConfig:
     hyperparams: PPOHyperparameterConfig = field(default_factory=PPOHyperparameterConfig)
     logging: PPOLoggingConfig = field(default_factory=PPOLoggingConfig)
     emergency_stop: PPOEmergencyStopConfig = field(default_factory=PPOEmergencyStopConfig)
+    initial_policy: PPOConservativePolicyInitConfig = field(
+        default_factory=PPOConservativePolicyInitConfig
+    )
     reproducibility: PPOReproducibilityConfig = field(
         default_factory=PPOReproducibilityConfig
     )
@@ -543,6 +566,20 @@ class PPOConfig:
         return compute_rollout_n_steps(
             int(n_envs),
             total_batch_size=int(self.hyperparams.rollout_total_batch_size),
+        )
+
+    def initial_action_mean(self) -> Tuple[float, float]:
+        """Conservative initial action mean used by the Step-6 actor biasing.
+
+        Defaults to ``(0.8, 0.0)`` -- ``basal_multiplier=0.8`` and
+        ``micro_bolus=0.0`` U / 5-min step, in environment action units.
+        Sourced from :class:`PPOActionConfig.initial_basal_multiplier` and
+        :attr:`PPOActionConfig.initial_micro_bolus` so we do not duplicate
+        the values in two places.
+        """
+        return (
+            float(self.action.initial_basal_multiplier),
+            float(self.action.initial_micro_bolus),
         )
 
 
@@ -838,6 +875,13 @@ def ppo_config_to_mapping(cfg: PPOConfig) -> dict[str, Any]:
         "basal_multiplier_high": float(cfg.action.basal_multiplier_high),
         "micro_bolus_low": float(cfg.action.micro_bolus_low),
         "micro_bolus_high": float(cfg.action.micro_bolus_high),
+        "use_conservative_policy_init": bool(
+            cfg.initial_policy.use_conservative_policy_init
+        ),
+        "initial_basal_multiplier": float(cfg.action.initial_basal_multiplier),
+        "initial_micro_bolus": float(cfg.action.initial_micro_bolus),
+        "initial_action_mean": list(cfg.initial_action_mean()),
+        "initial_log_std": float(cfg.initial_policy.initial_log_std),
     }
     return safe
 

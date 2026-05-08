@@ -44,6 +44,7 @@ __all__ = [
     "apply_conservative_initial_policy_bias",
     "build_ppo_model",
     "build_ppo_policy_kwargs",
+    "inspect_initial_policy_action",
     "load_ppo_model",
     "validate_ppo_config",
     "validate_ppo_env_spaces",
@@ -179,6 +180,12 @@ def build_ppo_policy_kwargs(config: PPOConfig) -> dict:
     Uses ``config.architecture.policy_net_arch`` for ``pi`` and
     ``config.architecture.value_net_arch`` for ``vf``. Default is
     ``[512, 512]`` for both, kept identical for local-debug and cloud runs.
+
+    Also forwards ``config.initial_policy.initial_log_std`` to SB3 as
+    ``log_std_init`` so the actor's diagonal Gaussian distribution starts
+    with a small but nonzero exploration radius (default ``-3.5``). PPO is
+    free to update both the mean and ``log_std`` during training; this only
+    sets the *initial* value.
     """
     pi_arch: List[int] = [int(x) for x in config.architecture.policy_net_arch]
     vf_arch: List[int] = [int(x) for x in config.architecture.value_net_arch]
@@ -187,7 +194,10 @@ def build_ppo_policy_kwargs(config: PPOConfig) -> dict:
             "policy_net_arch and value_net_arch must each have >=1 hidden layer; "
             f"got pi={pi_arch}, vf={vf_arch}."
         )
-    return {"net_arch": {"pi": pi_arch, "vf": vf_arch}}
+    return {
+        "net_arch": {"pi": pi_arch, "vf": vf_arch},
+        "log_std_init": float(config.initial_policy.initial_log_std),
+    }
 
 
 def _resolve_tensorboard_log_dir(config: PPOConfig) -> Optional[str]:
@@ -206,6 +216,7 @@ def build_ppo_model(
     tensorboard_log_dir: Optional[Union[str, Path]] = None,
     verbose: int = 1,
     extra_kwargs: Optional[dict] = None,
+    apply_initial_bias: bool = True,
 ) -> Any:
     """Create a Stable-Baselines3 PPO model from ``config`` and ``env``.
 
@@ -230,6 +241,14 @@ def build_ppo_model(
         runner needs to pass non-default options (e.g. a custom
         ``learning_rate`` schedule). Keys override defaults derived from
         ``config``.
+    apply_initial_bias
+        When ``True`` (default) and
+        ``config.initial_policy.use_conservative_policy_init`` is ``True``,
+        the freshly created actor is biased toward
+        :meth:`PPOConfig.initial_action_mean` via
+        :func:`apply_conservative_initial_policy_bias`. Pass ``False`` for
+        callers that load weights from disk (see :func:`load_ppo_model`),
+        which must NOT re-bias a learned policy.
     """
     validate_ppo_config(config)
     validate_ppo_env_spaces(env, config)
@@ -286,7 +305,8 @@ def build_ppo_model(
         "rl.ppo_trainer: building PPO "
         "policy=%s n_steps=%d batch_size=%d n_epochs=%d lr=%g gamma=%g "
         "gae_lambda=%g clip_range=%g ent_coef=%g vf_coef=%g target_kl=%g "
-        "max_grad_norm=%g device=%s seed=%d tb=%s pi_arch=%s vf_arch=%s",
+        "max_grad_norm=%g device=%s seed=%d tb=%s pi_arch=%s vf_arch=%s "
+        "log_std_init=%g",
         kwargs["policy"],
         kwargs["n_steps"],
         kwargs["batch_size"],
@@ -304,8 +324,14 @@ def build_ppo_model(
         tb_dir,
         kwargs["policy_kwargs"]["net_arch"]["pi"],
         kwargs["policy_kwargs"]["net_arch"]["vf"],
+        kwargs["policy_kwargs"]["log_std_init"],
     )
-    return PPO(**kwargs)
+    model = PPO(**kwargs)
+
+    if apply_initial_bias and bool(config.initial_policy.use_conservative_policy_init):
+        apply_conservative_initial_policy_bias(model, config)
+
+    return model
 
 
 def _resolve_n_steps(config: PPOConfig) -> int:
@@ -386,14 +412,27 @@ class PPOTrainer:
 
     # ---- builders ----------------------------------------------------------
 
-    def build_model(self, *, extra_kwargs: Optional[dict] = None) -> Any:
-        """Create the PPO model and store it on this trainer."""
+    def build_model(
+        self,
+        *,
+        extra_kwargs: Optional[dict] = None,
+        apply_initial_bias: bool = True,
+    ) -> Any:
+        """Create the PPO model and store it on this trainer.
+
+        ``apply_initial_bias`` defaults to ``True`` so a brand-new model gets
+        the Step-6 conservative actor biasing (when enabled in config). Pass
+        ``False`` for ad-hoc experiments that intentionally start from SB3's
+        default initialisation. Loading from a checkpoint goes through
+        :meth:`PPOTrainer.load` and never re-applies the bias.
+        """
         self._model = build_ppo_model(
             self._env,
             self._config,
             tensorboard_log_dir=self._tensorboard_log_dir,
             verbose=self._verbose,
             extra_kwargs=extra_kwargs,
+            apply_initial_bias=bool(apply_initial_bias),
         )
         return self._model
 
@@ -513,22 +552,134 @@ def load_ppo_model(
 
 
 # -----------------------------------------------------------------------------
-# Conservative initial policy bias placeholder (Step 6)
+# Conservative initial policy bias (Step 6)
 # -----------------------------------------------------------------------------
 
 
-def apply_conservative_initial_policy_bias(model: Any, config: PPOConfig) -> Any:
-    """Placeholder for a future Step-6 conservative-bias implementation.
+def _import_torch() -> Any:
+    try:
+        return import_module("torch")
+    except ImportError as exc:  # pragma: no cover - guarded
+        raise ImportError(
+            "torch is required to apply the conservative initial policy bias. "
+            "Install with `pip install torch` (already pulled in by "
+            "stable-baselines3)."
+        ) from exc
 
-    Later this may bias the **initial** policy toward
-    ``[basal_multiplier ≈ 0.8, micro_bolus ≈ 0.0]`` (see
-    :class:`src.rl.ppo_config.PPOActionConfig.initial_*`) without forcing
-    actions once training has started. For Step 4 we deliberately do
-    nothing -- the PPO action distribution stays at SB3's default
-    initialisation.
+
+def apply_conservative_initial_policy_bias(model: Any, config: PPOConfig) -> Any:
+    """Bias a freshly-built PPO actor toward the conservative initial action.
+
+    The actor's output layer (``model.policy.action_net``) is overwritten
+    so that, on any observation, the **initial** mean action is
+
+    ``[config.action.initial_basal_multiplier,
+       config.action.initial_micro_bolus]`` -- by default ``[0.8, 0.0]`` in
+    environment action units.
+
+    Mechanism
+    ---------
+    With :func:`torch.no_grad`:
+
+    - ``action_net.weight`` is zeroed (mean is independent of observation).
+    - ``action_net.bias`` is copied to the conservative target.
+
+    Notes
+    -----
+    - This bias is applied **once** to a brand-new model and is not reset
+      during training. PPO will update the actor mean and ``log_std``
+      via SGD, so the policy can deviate from ``[0.8, 0.0]`` after a few
+      gradient steps.
+    - All actor / critic parameters remain trainable; this function does
+      not call ``requires_grad_(False)`` anywhere.
+    - Loaded checkpoints (:func:`load_ppo_model`) intentionally do **not**
+      go through this function so that learned weights are preserved.
+    - Action clipping to the env action space is still performed by SB3 at
+      inference time; the safety shield remains the clinical layer.
     """
-    _ = config  # reserved for Step 6 wiring
+    torch = _import_torch()
+    nn = torch.nn
+
+    policy = getattr(model, "policy", None)
+    if policy is None:
+        raise ValueError(
+            "Model passed to apply_conservative_initial_policy_bias has no "
+            "`.policy` attribute; expected an SB3 PPO model."
+        )
+    action_net = getattr(policy, "action_net", None)
+    if action_net is None:
+        raise ValueError(
+            "model.policy.action_net is missing; conservative biasing supports "
+            "SB3 ActorCriticPolicy with a Gaussian distribution head."
+        )
+    if not isinstance(action_net, nn.Linear):
+        raise ValueError(
+            "model.policy.action_net must be torch.nn.Linear; got "
+            f"{type(action_net).__name__}. Conservative biasing only supports "
+            "the default MlpPolicy actor head."
+        )
+    expected_action_dim = int(config.action.action_dim)
+    if int(action_net.out_features) != expected_action_dim:
+        raise ValueError(
+            "model.policy.action_net.out_features="
+            f"{action_net.out_features}; expected {expected_action_dim} "
+            "(matches config.action.action_dim)."
+        )
+
+    initial_mean = config.initial_action_mean()
+    if len(initial_mean) != expected_action_dim:
+        raise ValueError(
+            "config.initial_action_mean() length "
+            f"{len(initial_mean)} != action_dim {expected_action_dim}."
+        )
+
+    bias_tensor = torch.tensor(
+        list(initial_mean),
+        dtype=action_net.bias.dtype,
+        device=action_net.bias.device,
+    )
+    with torch.no_grad():
+        action_net.weight.zero_()
+        action_net.bias.copy_(bias_tensor)
+
+    logger.info(
+        "rl.ppo_trainer: applied conservative initial actor bias "
+        "(weight=0, bias=%s, log_std_init=%g).",
+        list(initial_mean),
+        float(config.initial_policy.initial_log_std),
+    )
     return model
+
+
+def inspect_initial_policy_action(
+    model: Any,
+    *,
+    env: Any = None,
+    sample_obs: Any = None,
+    deterministic: bool = True,
+) -> Any:
+    """Predict a single action from a PPO model for debugging.
+
+    Useful right after :func:`build_ppo_model` returns to confirm that, with
+    conservative initialization enabled, the deterministic action is close
+    to ``[0.8, 0.0]``.
+
+    Provide either an ``env`` (``env.reset()`` is called once to obtain a
+    sample observation) or a ``sample_obs`` numpy array. Returns the
+    ``np.ndarray`` action produced by ``model.predict``.
+    """
+    if sample_obs is None and env is None:
+        raise ValueError(
+            "inspect_initial_policy_action requires either `env` or `sample_obs`."
+        )
+    if sample_obs is None:
+        reset_out = env.reset()
+        if isinstance(reset_out, tuple):
+            sample_obs = reset_out[0]
+        else:  # SB3 VecEnv-style reset returns just the observation array.
+            sample_obs = reset_out
+    action, _ = model.predict(sample_obs, deterministic=bool(deterministic))
+    return action
 
 
 # -----------------------------------------------------------------------------

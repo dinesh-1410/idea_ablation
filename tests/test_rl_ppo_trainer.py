@@ -164,10 +164,19 @@ def test_build_ppo_policy_kwargs_rejects_empty_arch() -> None:
         build_ppo_policy_kwargs(cfg)
 
 
-def test_apply_conservative_initial_policy_bias_is_a_no_op_passthrough() -> None:
+def test_apply_conservative_initial_policy_bias_rejects_non_sb3_model() -> None:
+    """Step 6 made this function real; it now rejects a non-SB3 sentinel.
+
+    The real biasing behavior (zeroing actor weights, setting bias to
+    ``[0.8, 0.0]``, preserving trainability) is covered by
+    ``tests/test_rl_ppo_conservative_init.py`` once SB3/torch are installed.
+    """
     cfg = PPOConfig()
     sentinel: object = object()
-    assert apply_conservative_initial_policy_bias(sentinel, cfg) is sentinel
+    if not _SB3_AVAILABLE:
+        pytest.skip("torch not installed; conservative-init function needs torch.")
+    with pytest.raises(ValueError, match="policy"):
+        apply_conservative_initial_policy_bias(sentinel, cfg)
 
 
 # -----------------------------------------------------------------------------
