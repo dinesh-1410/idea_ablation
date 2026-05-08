@@ -37,7 +37,7 @@ from importlib import import_module
 from pathlib import Path
 from typing import Any, List, Optional, Tuple, Union
 
-from src.rl.ppo_config import PPOConfig
+from src.rl.ppo_config import PPOConfig, validate_ppo_config
 
 __all__ = [
     "PPOTrainer",
@@ -45,6 +45,7 @@ __all__ = [
     "build_ppo_model",
     "build_ppo_policy_kwargs",
     "load_ppo_model",
+    "validate_ppo_config",
     "validate_ppo_env_spaces",
 ]
 
@@ -230,6 +231,7 @@ def build_ppo_model(
         ``learning_rate`` schedule). Keys override defaults derived from
         ``config``.
     """
+    validate_ppo_config(config)
     validate_ppo_env_spaces(env, config)
     PPO = _import_sb3_ppo()
 

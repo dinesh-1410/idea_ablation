@@ -22,6 +22,18 @@ from typing import Any, Literal, Optional, Tuple, Union, cast
 ROLLOUT_TOTAL_BATCH_SIZE: int = 24576
 """Total transitions collected per PPO rollout batch (``n_envs * n_steps``)."""
 
+# Locked Step-5 design invariants. These are the *final* values the PPO
+# trainer is built around; ``validate_ppo_config(strict=True)`` enforces them
+# so a runner cannot accidentally downsize the model or change the rollout
+# shape between local debug and cloud runs.
+LOCKED_POLICY_NET_ARCH: Tuple[int, ...] = (512, 512)
+LOCKED_VALUE_NET_ARCH: Tuple[int, ...] = (512, 512)
+LOCKED_BATCH_SIZE: int = 256
+LOCKED_FRAME_STACK_LENGTH: int = 48
+LOCKED_BASE_OBS_DIM: int = 14
+LOCKED_STACKED_OBS_DIM: int = LOCKED_FRAME_STACK_LENGTH * LOCKED_BASE_OBS_DIM
+LOCKED_ACTION_DIM: int = 2
+
 RunMode = Literal["local_debug", "cloud_smoke", "cloud_final"]
 VecEnvType = Literal["DummyVecEnv", "SubprocVecEnv"]
 SplitName = Literal["train", "val", "test"]
@@ -501,10 +513,258 @@ class PPOConfig:
             return r.smoke_total_timesteps
         return r.final_total_timesteps_default
 
+    def effective_n_envs(self) -> Optional[int]:
+        """Resolved ``n_envs`` if known up-front (else ``None`` for cloud-adaptive).
+
+        Resolution order:
+
+        1. ``n_envs_override`` (CLI / runner choice).
+        2. ``RunModeRuntime.fixed_n_envs`` (only ``local_debug`` pins this).
+        3. ``None`` -- cloud modes choose adaptively from available vCPUs.
+        """
+        if self.n_envs_override is not None:
+            return int(self.n_envs_override)
+        runtime = self.resolved_run_mode()
+        if runtime.fixed_n_envs is not None:
+            return int(runtime.fixed_n_envs)
+        return None
+
+    def effective_n_steps(self) -> Optional[int]:
+        """Resolved PPO ``n_steps`` consistent with :meth:`effective_n_envs`.
+
+        Returns ``None`` for cloud modes where ``n_envs`` is not yet chosen.
+        """
+        runtime = self.resolved_run_mode()
+        if runtime.fixed_n_steps is not None:
+            return int(runtime.fixed_n_steps)
+        n_envs = self.effective_n_envs()
+        if n_envs is None:
+            return None
+        return compute_rollout_n_steps(
+            int(n_envs),
+            total_batch_size=int(self.hyperparams.rollout_total_batch_size),
+        )
+
 
 def default_ppo_config() -> PPOConfig:
     """Default PPO experiment configuration (paths point at repo datasets)."""
     return PPOConfig()
+
+
+# -----------------------------------------------------------------------------
+# Step 5: locked-design validation
+# -----------------------------------------------------------------------------
+
+
+def validate_ppo_config(config: PPOConfig, *, strict: bool = True) -> None:
+    """Validate the central PPO config and lock the final architecture.
+
+    Step 5 fixes the PPO architecture and rollout shape so local debug, cloud
+    smoke, and cloud final runs all use the same model. ``strict=True``
+    (default) enforces the locked design and raises a :class:`ValueError` on
+    the first deviation. Set ``strict=False`` to only check internal
+    consistency invariants (useful for ad-hoc experiments later, but not for
+    any committed runner).
+
+    Checks (strict mode):
+
+    - ``architecture.policy_net_arch == (512, 512)``
+    - ``architecture.value_net_arch  == (512, 512)``
+    - ``architecture.algorithm == 'PPO'``
+    - ``architecture.library == 'stable-baselines3'``
+    - ``architecture.policy == 'MlpPolicy'``
+    - ``observation.base_obs_dim == 14``
+    - ``observation.frame_stack_length == 48``
+    - ``observation.stacked_obs_dim == 672 == 48 * 14``
+    - ``action.action_dim == 2``
+    - ``hyperparams.batch_size == 256``
+    - ``hyperparams.rollout_total_batch_size == 24576``
+
+    Always-on consistency checks:
+
+    - ``local_n_envs * local_n_steps == rollout_total_batch_size``
+    - ``rollout_total_batch_size % batch_size == 0``
+    - ``n_envs_override`` (if set) divides ``rollout_total_batch_size`` and is
+      positive
+    - run-mode ``fixed_n_envs * fixed_n_steps`` (if both set) equals
+      ``rollout_total_batch_size``
+    - ``learning_rate > 0``
+    - ``0 < gamma <= 1`` and ``0 < gae_lambda <= 1``
+    - ``clip_range > 0``, ``max_grad_norm > 0``
+    - ``ent_coef >= 0``, ``vf_coef >= 0``
+    - ``target_kl`` is ``None`` or strictly positive
+    - ``n_epochs > 0``
+    - action bounds are ``low <= high``
+    """
+    arch = config.architecture
+    obs = config.observation
+    act = config.action
+    hp = config.hyperparams
+
+    pi = tuple(int(x) for x in arch.policy_net_arch)
+    vf = tuple(int(x) for x in arch.value_net_arch)
+
+    if strict:
+        if pi != LOCKED_POLICY_NET_ARCH:
+            raise ValueError(
+                "PPOArchitectureConfig.policy_net_arch is locked to "
+                f"{list(LOCKED_POLICY_NET_ARCH)} for both local and cloud runs; "
+                f"got {list(pi)}. Local debugging must NOT downsize the model."
+            )
+        if vf != LOCKED_VALUE_NET_ARCH:
+            raise ValueError(
+                "PPOArchitectureConfig.value_net_arch is locked to "
+                f"{list(LOCKED_VALUE_NET_ARCH)} for both local and cloud runs; "
+                f"got {list(vf)}."
+            )
+        if int(hp.batch_size) != LOCKED_BATCH_SIZE:
+            raise ValueError(
+                "PPOHyperparameterConfig.batch_size is locked to "
+                f"{LOCKED_BATCH_SIZE}; got {int(hp.batch_size)}."
+            )
+        if int(hp.rollout_total_batch_size) != ROLLOUT_TOTAL_BATCH_SIZE:
+            raise ValueError(
+                "PPOHyperparameterConfig.rollout_total_batch_size is locked to "
+                f"{ROLLOUT_TOTAL_BATCH_SIZE}; got {int(hp.rollout_total_batch_size)}."
+            )
+        if int(obs.base_obs_dim) != LOCKED_BASE_OBS_DIM:
+            raise ValueError(
+                "PPOObservationConfig.base_obs_dim is locked to "
+                f"{LOCKED_BASE_OBS_DIM}; got {int(obs.base_obs_dim)}."
+            )
+        if int(obs.frame_stack_length) != LOCKED_FRAME_STACK_LENGTH:
+            raise ValueError(
+                "PPOObservationConfig.frame_stack_length is locked to "
+                f"{LOCKED_FRAME_STACK_LENGTH}; got {int(obs.frame_stack_length)}."
+            )
+        if int(obs.stacked_obs_dim) != LOCKED_STACKED_OBS_DIM:
+            raise ValueError(
+                "PPOObservationConfig.stacked_obs_dim is locked to "
+                f"{LOCKED_STACKED_OBS_DIM} (= {LOCKED_FRAME_STACK_LENGTH} × "
+                f"{LOCKED_BASE_OBS_DIM}); got {int(obs.stacked_obs_dim)}."
+            )
+        if int(act.action_dim) != LOCKED_ACTION_DIM:
+            raise ValueError(
+                "PPOActionConfig.action_dim is locked to "
+                f"{LOCKED_ACTION_DIM}; got {int(act.action_dim)}."
+            )
+    else:
+        if not pi or any(x <= 0 for x in pi):
+            raise ValueError(
+                f"policy_net_arch must have >=1 positive hidden layer; got {list(pi)}."
+            )
+        if not vf or any(x <= 0 for x in vf):
+            raise ValueError(
+                f"value_net_arch must have >=1 positive hidden layer; got {list(vf)}."
+            )
+        if int(hp.batch_size) <= 0:
+            raise ValueError(f"batch_size must be > 0; got {int(hp.batch_size)}.")
+        if int(hp.rollout_total_batch_size) <= 0:
+            raise ValueError(
+                "rollout_total_batch_size must be > 0; "
+                f"got {int(hp.rollout_total_batch_size)}."
+            )
+        if int(obs.base_obs_dim) <= 0 or int(obs.frame_stack_length) <= 0:
+            raise ValueError(
+                "base_obs_dim and frame_stack_length must be positive; got "
+                f"base_obs_dim={int(obs.base_obs_dim)}, "
+                f"frame_stack_length={int(obs.frame_stack_length)}."
+            )
+        if int(obs.stacked_obs_dim) != int(obs.frame_stack_length) * int(obs.base_obs_dim):
+            raise ValueError(
+                "stacked_obs_dim must equal frame_stack_length * base_obs_dim; "
+                f"got {int(obs.stacked_obs_dim)} vs "
+                f"{int(obs.frame_stack_length)} × {int(obs.base_obs_dim)}."
+            )
+        if int(act.action_dim) <= 0:
+            raise ValueError(f"action_dim must be > 0; got {int(act.action_dim)}.")
+
+    if str(arch.algorithm).upper() != "PPO":
+        raise ValueError(
+            f"PPOArchitectureConfig.algorithm must be 'PPO'; got {arch.algorithm!r}."
+        )
+    if str(arch.library) != "stable-baselines3":
+        raise ValueError(
+            "PPOArchitectureConfig.library must be 'stable-baselines3'; "
+            f"got {arch.library!r}."
+        )
+    if str(arch.policy) != "MlpPolicy":
+        raise ValueError(
+            f"PPOArchitectureConfig.policy must be 'MlpPolicy'; got {arch.policy!r}."
+        )
+
+    if int(hp.local_n_envs) * int(hp.local_n_steps) != int(hp.rollout_total_batch_size):
+        raise ValueError(
+            "Rollout invariant violated: "
+            f"local_n_envs ({hp.local_n_envs}) × local_n_steps "
+            f"({hp.local_n_steps}) must equal rollout_total_batch_size "
+            f"({hp.rollout_total_batch_size})."
+        )
+    if int(hp.rollout_total_batch_size) % int(hp.batch_size) != 0:
+        raise ValueError(
+            "rollout_total_batch_size must be divisible by batch_size for clean "
+            f"PPO minibatching; got {int(hp.rollout_total_batch_size)} % "
+            f"{int(hp.batch_size)} != 0."
+        )
+
+    runtime = config.resolved_run_mode()
+    if runtime.fixed_n_envs is not None and runtime.fixed_n_steps is not None:
+        if int(runtime.fixed_n_envs) * int(runtime.fixed_n_steps) != int(
+            hp.rollout_total_batch_size
+        ):
+            raise ValueError(
+                "Run-mode rollout invariant violated for "
+                f"{runtime.run_mode!r}: fixed_n_envs ({runtime.fixed_n_envs}) × "
+                f"fixed_n_steps ({runtime.fixed_n_steps}) must equal "
+                f"rollout_total_batch_size ({hp.rollout_total_batch_size})."
+            )
+
+    if config.n_envs_override is not None:
+        n_envs = int(config.n_envs_override)
+        if n_envs <= 0:
+            raise ValueError(
+                f"n_envs_override must be positive; got {config.n_envs_override}."
+            )
+        if int(hp.rollout_total_batch_size) % n_envs != 0:
+            raise ValueError(
+                f"n_envs_override={n_envs} does not divide rollout_total_batch_size="
+                f"{int(hp.rollout_total_batch_size)}; pick a divisor (use "
+                "src.rl.ppo_config.nearest_valid_n_envs)."
+            )
+
+    if int(hp.n_epochs) <= 0:
+        raise ValueError(f"n_epochs must be > 0; got {int(hp.n_epochs)}.")
+    if float(hp.learning_rate) <= 0.0:
+        raise ValueError(f"learning_rate must be > 0; got {hp.learning_rate}.")
+    if not (0.0 < float(hp.gamma) <= 1.0):
+        raise ValueError(f"gamma must satisfy 0 < gamma <= 1; got {hp.gamma}.")
+    if not (0.0 < float(hp.gae_lambda) <= 1.0):
+        raise ValueError(
+            f"gae_lambda must satisfy 0 < gae_lambda <= 1; got {hp.gae_lambda}."
+        )
+    if float(hp.clip_range) <= 0.0:
+        raise ValueError(f"clip_range must be > 0; got {hp.clip_range}.")
+    if float(hp.max_grad_norm) <= 0.0:
+        raise ValueError(f"max_grad_norm must be > 0; got {hp.max_grad_norm}.")
+    if float(hp.ent_coef) < 0.0:
+        raise ValueError(f"ent_coef must be >= 0; got {hp.ent_coef}.")
+    if float(hp.vf_coef) < 0.0:
+        raise ValueError(f"vf_coef must be >= 0; got {hp.vf_coef}.")
+    if hp.target_kl is not None and float(hp.target_kl) <= 0.0:
+        raise ValueError(
+            f"target_kl must be None or > 0; got {hp.target_kl}."
+        )
+
+    if float(act.basal_multiplier_low) > float(act.basal_multiplier_high):
+        raise ValueError(
+            "basal_multiplier_low must be <= basal_multiplier_high; got "
+            f"low={act.basal_multiplier_low}, high={act.basal_multiplier_high}."
+        )
+    if float(act.micro_bolus_low) > float(act.micro_bolus_high):
+        raise ValueError(
+            "micro_bolus_low must be <= micro_bolus_high; got "
+            f"low={act.micro_bolus_low}, high={act.micro_bolus_high}."
+        )
 
 
 # -----------------------------------------------------------------------------
@@ -534,6 +794,8 @@ def ppo_config_to_mapping(cfg: PPOConfig) -> dict[str, Any]:
     safe["resolved_run_mode"] = cast(dict[str, Any], _to_json_safe(asdict(runtime)))
     safe["effective_seed"] = cfg._effective_seed()
     safe["effective_total_timesteps"] = cfg.effective_total_timesteps()
+    safe["effective_n_envs"] = cfg.effective_n_envs()
+    safe["effective_n_steps"] = cfg.effective_n_steps()
     if cfg.n_envs_override is not None:
         try:
             safe["rollout_n_steps_for_override_n_envs"] = compute_rollout_n_steps(
@@ -541,6 +803,42 @@ def ppo_config_to_mapping(cfg: PPOConfig) -> dict[str, Any]:
             )
         except ValueError as exc:
             safe["rollout_n_steps_for_override_n_envs_error"] = str(exc)
+    # Step-5 reproducibility summary: a flat block listing the exact knobs that
+    # define a run, so the snapshot remains useful even if dataclass layouts
+    # are refactored later.
+    safe["ppo_design_summary"] = {
+        "algorithm": cfg.architecture.algorithm,
+        "library": cfg.architecture.library,
+        "policy": cfg.architecture.policy,
+        "policy_net_arch": list(cfg.architecture.policy_net_arch),
+        "value_net_arch": list(cfg.architecture.value_net_arch),
+        "learning_rate": float(cfg.hyperparams.learning_rate),
+        "gamma": float(cfg.hyperparams.gamma),
+        "gae_lambda": float(cfg.hyperparams.gae_lambda),
+        "clip_range": float(cfg.hyperparams.clip_range),
+        "ent_coef": float(cfg.hyperparams.ent_coef),
+        "vf_coef": float(cfg.hyperparams.vf_coef),
+        "max_grad_norm": float(cfg.hyperparams.max_grad_norm),
+        "target_kl": (
+            None if cfg.hyperparams.target_kl is None else float(cfg.hyperparams.target_kl)
+        ),
+        "batch_size": int(cfg.hyperparams.batch_size),
+        "n_epochs": int(cfg.hyperparams.n_epochs),
+        "rollout_total_batch_size": int(cfg.hyperparams.rollout_total_batch_size),
+        "n_envs": cfg.effective_n_envs(),
+        "n_steps": cfg.effective_n_steps(),
+        "run_mode": cfg.run_mode,
+        "training_device": cfg.training_device,
+        "effective_seed": cfg._effective_seed(),
+        "base_obs_dim": int(cfg.observation.base_obs_dim),
+        "frame_stack_length": int(cfg.observation.frame_stack_length),
+        "stacked_obs_dim": int(cfg.observation.stacked_obs_dim),
+        "action_dim": int(cfg.action.action_dim),
+        "basal_multiplier_low": float(cfg.action.basal_multiplier_low),
+        "basal_multiplier_high": float(cfg.action.basal_multiplier_high),
+        "micro_bolus_low": float(cfg.action.micro_bolus_low),
+        "micro_bolus_high": float(cfg.action.micro_bolus_high),
+    }
     return safe
 
 
@@ -604,6 +902,19 @@ def add_ppo_config_override_arguments(parser: argparse.ArgumentParser) -> None:
         default=None,
         help="Optional path to a checkpoint zip / folder for SB3 ``load``.",
     )
+    parser.add_argument(
+        "--learning-rate",
+        type=float,
+        default=None,
+        help="Override PPO learning_rate (>0). Architecture knobs cannot be "
+        "overridden via CLI -- they are locked to [512, 512].",
+    )
+    parser.add_argument(
+        "--ent-coef",
+        type=float,
+        default=None,
+        help="Override PPO entropy coefficient (>=0).",
+    )
 
 
 def apply_parsed_overrides_to_ppo_config(
@@ -622,6 +933,10 @@ def apply_parsed_overrides_to_ppo_config(
         cfg.experiment_name = str(args.experiment_name)
     if args.resume_checkpoint is not None:
         cfg.resume_checkpoint_path = Path(args.resume_checkpoint)
+    if getattr(args, "learning_rate", None) is not None:
+        cfg.hyperparams.learning_rate = float(args.learning_rate)
+    if getattr(args, "ent_coef", None) is not None:
+        cfg.hyperparams.ent_coef = float(args.ent_coef)
     cfg.__post_init__()
     return cfg
 
