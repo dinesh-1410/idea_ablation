@@ -1,0 +1,582 @@
+"""Step 4: shared Stable-Baselines3 PPO builder / trainer foundation.
+
+This module is **shared** infrastructure: every later runner (local debug,
+cloud smoke, cloud final) imports the same builder/trainer and only changes
+config values. It is deliberately small.
+
+What this module *does* provide:
+
+- :func:`build_ppo_model` -- create an SB3 :class:`stable_baselines3.PPO`
+  model from a fully wired :class:`src.rl.ppo_config.PPOConfig` and an
+  already-constructed env (single Gymnasium env or SB3 ``VecEnv``).
+- :class:`PPOTrainer` -- thin object holding ``(config, env, model)`` with
+  ``build_model``, ``learn``, ``save``, and class-method ``load`` helpers.
+- :func:`validate_ppo_env_spaces` -- assert the env exposes the stacked
+  672-D observation and 2-D continuous action expected by the PPO config.
+- :func:`apply_conservative_initial_policy_bias` -- intentional Step-6
+  placeholder; returns the model unchanged.
+- :func:`load_ppo_model` -- thin ``PPO.load`` wrapper with the same
+  ``device`` / ``tensorboard_log`` defaults.
+
+What it deliberately does NOT do:
+
+- frame stacking / vec-env construction (Steps 1, 2),
+- action / safety logging (Step 3),
+- checkpoint scheduling, validation/eval callbacks, best-model selection,
+- emergency-stop callbacks,
+- any actual training (no ``learn`` calls happen here),
+- run scripts (local-100k, cloud-smoke, cloud-final).
+
+SB3 / PyTorch are **lazy-imported** so the rest of ``src.rl`` stays usable
+in environments where they are not installed.
+"""
+from __future__ import annotations
+
+import logging
+from importlib import import_module
+from pathlib import Path
+from typing import Any, List, Optional, Tuple, Union
+
+from src.rl.ppo_config import PPOConfig
+
+__all__ = [
+    "PPOTrainer",
+    "apply_conservative_initial_policy_bias",
+    "build_ppo_model",
+    "build_ppo_policy_kwargs",
+    "load_ppo_model",
+    "validate_ppo_env_spaces",
+]
+
+logger = logging.getLogger(__name__)
+
+
+# -----------------------------------------------------------------------------
+# Lazy SB3 / Gymnasium imports so this module can be imported even when SB3 is
+# not installed (e.g. simulator-only checkouts).
+# -----------------------------------------------------------------------------
+
+
+def _import_sb3_ppo() -> Any:
+    try:
+        return import_module("stable_baselines3").PPO
+    except ImportError as exc:  # pragma: no cover - hit only without SB3 installed
+        raise ImportError(
+            "stable-baselines3 is required to build the PPO model. "
+            "Install with `pip install stable-baselines3` (already listed in "
+            "requirements.txt)."
+        ) from exc
+
+
+def _import_gym_spaces() -> Any:
+    try:
+        return import_module("gymnasium").spaces
+    except ImportError as exc:  # pragma: no cover - guarded
+        raise ImportError(
+            "gymnasium is required by src.rl.ppo_trainer. "
+            "Install with `pip install gymnasium`."
+        ) from exc
+
+
+# -----------------------------------------------------------------------------
+# Env space validation
+# -----------------------------------------------------------------------------
+
+
+def _resolve_env_spaces(env: Any) -> Tuple[Any, Any]:
+    """Return ``(observation_space, action_space)`` for either a Gymnasium env
+    or an SB3 ``VecEnv``. Falls back to direct attribute access otherwise."""
+    obs_space = getattr(env, "observation_space", None)
+    act_space = getattr(env, "action_space", None)
+    if obs_space is None or act_space is None:
+        raise ValueError(
+            "Environment passed to the PPO trainer is missing observation_space "
+            "or action_space; expected a Gymnasium env or an SB3 VecEnv."
+        )
+    return obs_space, act_space
+
+
+def validate_ppo_env_spaces(env: Any, config: PPOConfig) -> None:
+    """Validate that ``env`` exposes the stacked obs / 2-D action spaces.
+
+    Checks
+    ------
+    - ``observation_space`` is a 1-D ``gym.spaces.Box`` of shape
+      ``(config.observation.stacked_obs_dim,)`` -- typically ``(672,)``.
+    - ``action_space`` is a ``gym.spaces.Box`` of shape ``(2,)``.
+    - Action bounds match the basal-multiplier and micro-bolus ranges from
+      :class:`src.rl.ppo_config.PPOActionConfig` (default basal in ``[0, 1.5]``,
+      micro-bolus in ``[0, 0.20]``).
+
+    Raises a single clear :class:`ValueError` on the first failure.
+    """
+    spaces = _import_gym_spaces()
+    obs_space, act_space = _resolve_env_spaces(env)
+
+    if not isinstance(obs_space, spaces.Box):
+        raise ValueError(
+            "PPO env must expose a gym.spaces.Box observation_space "
+            f"(got {type(obs_space).__name__}). PPO is configured for the "
+            "stacked 672-D observation produced by FlatFrameStackWrapper."
+        )
+    obs_shape = tuple(obs_space.shape or ())
+    expected_obs_shape = (int(config.observation.stacked_obs_dim),)
+    if obs_shape != expected_obs_shape:
+        raise ValueError(
+            "PPO env observation_space shape is "
+            f"{obs_shape}; expected {expected_obs_shape} "
+            f"(frame_stack_length={config.observation.frame_stack_length} "
+            f"× base_obs_dim={config.observation.base_obs_dim}). Wrap the base "
+            "env with src.rl.frame_stack.FlatFrameStackWrapper before passing "
+            "it to the PPO trainer."
+        )
+
+    if not isinstance(act_space, spaces.Box):
+        raise ValueError(
+            "PPO env must expose a gym.spaces.Box action_space "
+            f"(got {type(act_space).__name__})."
+        )
+    act_shape = tuple(act_space.shape or ())
+    if act_shape != (int(config.action.action_dim),):
+        raise ValueError(
+            "PPO env action_space shape is "
+            f"{act_shape}; expected ({config.action.action_dim},) "
+            "[basal_multiplier, micro_bolus_u]."
+        )
+
+    import numpy as np
+
+    low = np.asarray(act_space.low, dtype=np.float64).reshape(-1)
+    high = np.asarray(act_space.high, dtype=np.float64).reshape(-1)
+    expected_low = np.array(
+        [config.action.basal_multiplier_low, config.action.micro_bolus_low],
+        dtype=np.float64,
+    )
+    expected_high = np.array(
+        [config.action.basal_multiplier_high, config.action.micro_bolus_high],
+        dtype=np.float64,
+    )
+    if not np.allclose(low, expected_low, atol=1e-6) or not np.allclose(
+        high, expected_high, atol=1e-6
+    ):
+        raise ValueError(
+            "PPO env action bounds mismatch: got "
+            f"low={low.tolist()}, high={high.tolist()}; expected "
+            f"low={expected_low.tolist()}, high={expected_high.tolist()} "
+            "(basal_multiplier ∈ [0, 1.5], micro_bolus_u ∈ [0, 0.20])."
+        )
+
+
+# -----------------------------------------------------------------------------
+# Builder
+# -----------------------------------------------------------------------------
+
+
+def build_ppo_policy_kwargs(config: PPOConfig) -> dict:
+    """Build the ``policy_kwargs`` dict for SB3 ``MlpPolicy`` from the config.
+
+    Uses ``config.architecture.policy_net_arch`` for ``pi`` and
+    ``config.architecture.value_net_arch`` for ``vf``. Default is
+    ``[512, 512]`` for both, kept identical for local-debug and cloud runs.
+    """
+    pi_arch: List[int] = [int(x) for x in config.architecture.policy_net_arch]
+    vf_arch: List[int] = [int(x) for x in config.architecture.value_net_arch]
+    if not pi_arch or not vf_arch:
+        raise ValueError(
+            "policy_net_arch and value_net_arch must each have >=1 hidden layer; "
+            f"got pi={pi_arch}, vf={vf_arch}."
+        )
+    return {"net_arch": {"pi": pi_arch, "vf": vf_arch}}
+
+
+def _resolve_tensorboard_log_dir(config: PPOConfig) -> Optional[str]:
+    """Best-effort tensorboard dir from the config (None if not yet known)."""
+    paths = getattr(config, "paths", None)
+    tb_dir = getattr(paths, "tensorboard_log_dir", None) if paths is not None else None
+    if tb_dir is None:
+        return None
+    return str(tb_dir)
+
+
+def build_ppo_model(
+    env: Any,
+    config: PPOConfig,
+    *,
+    tensorboard_log_dir: Optional[Union[str, Path]] = None,
+    verbose: int = 1,
+    extra_kwargs: Optional[dict] = None,
+) -> Any:
+    """Create a Stable-Baselines3 PPO model from ``config`` and ``env``.
+
+    Parameters
+    ----------
+    env
+        Either a Gymnasium env (single env after frame stacking) or an SB3
+        ``VecEnv``. Must already provide the ``(672,)`` observation and
+        ``(2,)`` action spaces; this function calls
+        :func:`validate_ppo_env_spaces` first.
+    config
+        Fully constructed :class:`PPOConfig` (see Step 0).
+    tensorboard_log_dir
+        Optional override; defaults to a path resolved from ``config.paths``
+        if available, else ``None`` (no tensorboard logging). When
+        ``ExperimentLayout`` is used by a runner, pass its
+        ``tensorboard_log_dir`` here.
+    verbose
+        Forwarded to SB3 ``PPO`` (default ``1``).
+    extra_kwargs
+        Optional dict merged into the ``PPO(**kwargs)`` call. Useful when a
+        runner needs to pass non-default options (e.g. a custom
+        ``learning_rate`` schedule). Keys override defaults derived from
+        ``config``.
+    """
+    validate_ppo_env_spaces(env, config)
+    PPO = _import_sb3_ppo()
+
+    hp = config.hyperparams
+    n_steps = _resolve_n_steps(config)
+    if n_steps <= 0:
+        raise ValueError(
+            "PPO n_steps must be > 0. Pass a vectorized env so the runner can "
+            "compute n_steps via "
+            "src.rl.ppo_config.compute_rollout_n_steps(n_envs)."
+        )
+
+    seed = int(config._effective_seed())
+    device = str(config.training_device)
+
+    tb_dir = (
+        str(tensorboard_log_dir)
+        if tensorboard_log_dir is not None
+        else _resolve_tensorboard_log_dir(config)
+    )
+
+    kwargs: dict = dict(
+        policy=str(config.architecture.policy),
+        env=env,
+        learning_rate=float(hp.learning_rate),
+        n_steps=int(n_steps),
+        batch_size=int(hp.batch_size),
+        n_epochs=int(hp.n_epochs),
+        gamma=float(hp.gamma),
+        gae_lambda=float(hp.gae_lambda),
+        clip_range=float(hp.clip_range),
+        ent_coef=float(hp.ent_coef),
+        vf_coef=float(hp.vf_coef),
+        max_grad_norm=float(hp.max_grad_norm),
+        target_kl=float(hp.target_kl),
+        policy_kwargs=build_ppo_policy_kwargs(config),
+        tensorboard_log=tb_dir,
+        seed=seed,
+        device=device,
+        verbose=int(verbose),
+    )
+    if extra_kwargs:
+        kwargs.update(extra_kwargs)
+
+    if str(config.architecture.algorithm).upper() != "PPO":
+        raise ValueError(
+            "build_ppo_model only supports algorithm='PPO'; got "
+            f"{config.architecture.algorithm!r}."
+        )
+
+    logger.info(
+        "rl.ppo_trainer: building PPO "
+        "policy=%s n_steps=%d batch_size=%d n_epochs=%d lr=%g gamma=%g "
+        "gae_lambda=%g clip_range=%g ent_coef=%g vf_coef=%g target_kl=%g "
+        "max_grad_norm=%g device=%s seed=%d tb=%s pi_arch=%s vf_arch=%s",
+        kwargs["policy"],
+        kwargs["n_steps"],
+        kwargs["batch_size"],
+        kwargs["n_epochs"],
+        kwargs["learning_rate"],
+        kwargs["gamma"],
+        kwargs["gae_lambda"],
+        kwargs["clip_range"],
+        kwargs["ent_coef"],
+        kwargs["vf_coef"],
+        kwargs["target_kl"],
+        kwargs["max_grad_norm"],
+        device,
+        seed,
+        tb_dir,
+        kwargs["policy_kwargs"]["net_arch"]["pi"],
+        kwargs["policy_kwargs"]["net_arch"]["vf"],
+    )
+    return PPO(**kwargs)
+
+
+def _resolve_n_steps(config: PPOConfig) -> int:
+    """Resolve PPO ``n_steps`` from config + run-mode resolution.
+
+    Order of precedence:
+
+    1. ``RunModeRuntime.fixed_n_steps`` (only set for ``local_debug``).
+    2. ``compute_rollout_n_steps(n_envs_override)`` when an explicit
+       ``n_envs_override`` is set on the config.
+    3. ``hyperparams.local_n_steps`` (default ``12288``).
+
+    Cloud runners are expected to choose ``n_envs_override`` adaptively
+    upstream so this helper falls into branch 2 with a divisor of
+    ``rollout_total_batch_size``.
+    """
+    runtime = config.resolved_run_mode()
+    if runtime.fixed_n_steps is not None:
+        return int(runtime.fixed_n_steps)
+    if config.n_envs_override is not None:
+        from src.rl.ppo_config import compute_rollout_n_steps
+
+        return int(
+            compute_rollout_n_steps(
+                int(config.n_envs_override),
+                total_batch_size=int(config.hyperparams.rollout_total_batch_size),
+            )
+        )
+    return int(config.hyperparams.local_n_steps)
+
+
+# -----------------------------------------------------------------------------
+# Trainer
+# -----------------------------------------------------------------------------
+
+
+class PPOTrainer:
+    """Thin holder for ``(config, env, model)`` plus train/save/load helpers.
+
+    The trainer purposely does not own vec-env construction, callbacks, or
+    checkpoint scheduling. Future runners (local debug, cloud smoke, cloud
+    final) build the env, construct the trainer, attach callbacks, and call
+    ``learn``.
+    """
+
+    def __init__(
+        self,
+        config: PPOConfig,
+        env: Any,
+        *,
+        tensorboard_log_dir: Optional[Union[str, Path]] = None,
+        verbose: int = 1,
+    ) -> None:
+        self._config = config
+        self._env = env
+        self._tensorboard_log_dir = tensorboard_log_dir
+        self._verbose = int(verbose)
+        self._model: Any = None
+
+    # ---- properties --------------------------------------------------------
+
+    @property
+    def config(self) -> PPOConfig:
+        return self._config
+
+    @property
+    def env(self) -> Any:
+        return self._env
+
+    @property
+    def model(self) -> Any:
+        if self._model is None:
+            raise RuntimeError(
+                "PPOTrainer.model accessed before build_model() / load(). "
+                "Call PPOTrainer.build_model() or PPOTrainer.load(...) first."
+            )
+        return self._model
+
+    # ---- builders ----------------------------------------------------------
+
+    def build_model(self, *, extra_kwargs: Optional[dict] = None) -> Any:
+        """Create the PPO model and store it on this trainer."""
+        self._model = build_ppo_model(
+            self._env,
+            self._config,
+            tensorboard_log_dir=self._tensorboard_log_dir,
+            verbose=self._verbose,
+            extra_kwargs=extra_kwargs,
+        )
+        return self._model
+
+    # ---- learn / save / load ----------------------------------------------
+
+    def learn(
+        self,
+        total_timesteps: Optional[int] = None,
+        callback: Any = None,
+        *,
+        reset_num_timesteps: bool = True,
+        progress_bar: bool = False,
+    ) -> Any:
+        """Train the PPO model.
+
+        ``total_timesteps`` resolution: explicit argument > ``config.total_timesteps``
+        > :meth:`PPOConfig.effective_total_timesteps` (run-mode default).
+        Raises a clear error when no value can be resolved (e.g. ``cloud_final``
+        with no override).
+        """
+        if self._model is None:
+            self.build_model()
+        ts = total_timesteps
+        if ts is None:
+            ts = self._config.total_timesteps
+        if ts is None:
+            ts = self._config.effective_total_timesteps()
+        if ts is None or int(ts) <= 0:
+            raise ValueError(
+                "PPOTrainer.learn could not resolve a positive total_timesteps. "
+                "Pass total_timesteps explicitly, or set "
+                "PPOConfig.total_timesteps, or use a run_mode whose default is "
+                "non-None (local_debug / cloud_smoke = 100_000; cloud_final has "
+                "no implicit default)."
+            )
+        tb_log_name = self._config.experiment_name or "ppo"
+        return self._model.learn(
+            total_timesteps=int(ts),
+            callback=callback,
+            tb_log_name=str(tb_log_name),
+            reset_num_timesteps=bool(reset_num_timesteps),
+            progress_bar=bool(progress_bar),
+        )
+
+    def save(self, path: Union[str, Path]) -> Path:
+        """Save the SB3 model to ``path`` (parent dirs are created)."""
+        if self._model is None:
+            raise RuntimeError(
+                "PPOTrainer.save() called before build_model()/load()."
+            )
+        out = Path(path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        self._model.save(str(out))
+        # SB3 appends ``.zip`` if no suffix is provided; mirror that for the
+        # returned path so callers can locate the artefact.
+        if out.suffix:
+            return out
+        zipped = out.with_suffix(".zip")
+        return zipped if zipped.exists() else out
+
+    @classmethod
+    def load(
+        cls,
+        path: Union[str, Path],
+        config: PPOConfig,
+        env: Any,
+        *,
+        tensorboard_log_dir: Optional[Union[str, Path]] = None,
+        verbose: int = 1,
+    ) -> "PPOTrainer":
+        """Construct a trainer from a saved SB3 model on disk."""
+        validate_ppo_env_spaces(env, config)
+        trainer = cls(
+            config,
+            env,
+            tensorboard_log_dir=tensorboard_log_dir,
+            verbose=verbose,
+        )
+        trainer._model = load_ppo_model(
+            path,
+            env=env,
+            config=config,
+            tensorboard_log_dir=tensorboard_log_dir,
+        )
+        return trainer
+
+
+# -----------------------------------------------------------------------------
+# Resume / load helper
+# -----------------------------------------------------------------------------
+
+
+def load_ppo_model(
+    path: Union[str, Path],
+    *,
+    env: Any,
+    config: PPOConfig,
+    tensorboard_log_dir: Optional[Union[str, Path]] = None,
+) -> Any:
+    """Load an SB3 PPO model from ``path`` using ``config.training_device``.
+
+    No automatic checkpoint discovery; the caller passes the path explicitly.
+    """
+    PPO = _import_sb3_ppo()
+    p = Path(path)
+    tb_dir = (
+        str(tensorboard_log_dir)
+        if tensorboard_log_dir is not None
+        else _resolve_tensorboard_log_dir(config)
+    )
+    return PPO.load(
+        str(p),
+        env=env,
+        device=str(config.training_device),
+        tensorboard_log=tb_dir,
+    )
+
+
+# -----------------------------------------------------------------------------
+# Conservative initial policy bias placeholder (Step 6)
+# -----------------------------------------------------------------------------
+
+
+def apply_conservative_initial_policy_bias(model: Any, config: PPOConfig) -> Any:
+    """Placeholder for a future Step-6 conservative-bias implementation.
+
+    Later this may bias the **initial** policy toward
+    ``[basal_multiplier ≈ 0.8, micro_bolus ≈ 0.0]`` (see
+    :class:`src.rl.ppo_config.PPOActionConfig.initial_*`) without forcing
+    actions once training has started. For Step 4 we deliberately do
+    nothing -- the PPO action distribution stays at SB3's default
+    initialisation.
+    """
+    _ = config  # reserved for Step 6 wiring
+    return model
+
+
+# -----------------------------------------------------------------------------
+# Optional manual smoke-check helper (NOT a training entrypoint)
+# -----------------------------------------------------------------------------
+
+
+def _manual_dummy_check() -> dict:  # pragma: no cover - manual debug path
+    """Build (but do not train) a PPO model on a tiny dummy env. Manual only.
+
+    Run with ``python -c "from src.rl.ppo_trainer import _manual_dummy_check; \
+    print(_manual_dummy_check())"``.
+    """
+    import numpy as np
+
+    spaces = _import_gym_spaces()
+    import gymnasium as gym
+
+    cfg = PPOConfig()
+
+    class _Dummy(gym.Env):
+        observation_space = spaces.Box(
+            low=-np.inf,
+            high=np.inf,
+            shape=(cfg.observation.stacked_obs_dim,),
+            dtype=np.float32,
+        )
+        action_space = spaces.Box(
+            low=np.array([0.0, 0.0], dtype=np.float32),
+            high=np.array([1.5, 0.20], dtype=np.float32),
+            dtype=np.float32,
+        )
+
+        def reset(self, *, seed=None, options=None):
+            super().reset(seed=seed)
+            return np.zeros(self.observation_space.shape, dtype=np.float32), {}
+
+        def step(self, action):
+            return (
+                np.zeros(self.observation_space.shape, dtype=np.float32),
+                0.0,
+                False,
+                False,
+                {},
+            )
+
+    trainer = PPOTrainer(cfg, _Dummy())
+    trainer.build_model()
+    return {
+        "n_steps": int(trainer.model.n_steps),
+        "policy_kwargs": trainer.model.policy_kwargs,
+        "device": str(trainer.model.device),
+    }

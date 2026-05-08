@@ -34,6 +34,14 @@ from src.rl.ppo_config import (
     save_ppo_config_snapshot,
     select_training_device,
 )
+from src.rl.ppo_trainer import (
+    PPOTrainer,
+    apply_conservative_initial_policy_bias,
+    build_ppo_model,
+    build_ppo_policy_kwargs,
+    load_ppo_model,
+    validate_ppo_env_spaces,
+)
 
 __all__ = [
     "ActionSafetyLoggingWrapper",
@@ -43,11 +51,15 @@ __all__ = [
     "FlatFrameStackWrapper",
     "PPOConfig",
     "PPOPathConfig",
+    "PPOTrainer",
     "PatientDayAssigner",
     "PatientDayHovorkaEnv",
     "VALID_FACTORY_SPLITS",
     "add_ppo_config_override_arguments",
+    "apply_conservative_initial_policy_bias",
     "apply_parsed_overrides_to_ppo_config",
+    "build_ppo_model",
+    "build_ppo_policy_kwargs",
     "clear_env_factory_json_cache",
     "compute_rollout_n_steps",
     "coerce_n_envs_for_rollout_batch",
@@ -55,11 +67,13 @@ __all__ = [
     "default_ppo_config",
     "get_env_seed",
     "load_patient_day_pairs",
+    "load_ppo_model",
     "make_env",
     "nearest_valid_n_envs",
     "resolve_run_mode_runtime",
     "save_ppo_config_snapshot",
     "select_training_device",
+    "validate_ppo_env_spaces",
     "wrap_with_action_logging",
     "wrap_with_frame_stack",
 ]
