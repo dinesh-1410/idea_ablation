@@ -399,6 +399,9 @@ def resolve_run_mode_runtime(mode: RunMode) -> RunModeRuntime:
 
 @dataclass
 class PPOLoggingConfig:
+    log_actions: bool = True
+    """Master switch for the action/safety logging wrapper (Step 3)."""
+
     log_early_actions: bool = True
     early_action_log_steps: int = 5000
     log_raw_action: bool = True
@@ -408,6 +411,18 @@ class PPOLoggingConfig:
     log_iob: bool = True
     log_patient_day_timestep_ids: bool = True
     save_config_snapshot: bool = True
+
+    action_log_format: str = "csv"
+    """One of ``"csv"`` or ``"jsonl"``."""
+
+    flush_every_n_rows: int = 250
+    """Flush the action-log file at most every N appended rows."""
+
+    log_episode_summaries: bool = True
+    """Write one row per finished episode to a per-rank summary file."""
+
+    action_log_subdir: str = "action_logs"
+    """Subdirectory of the experiment ``log_dir`` for per-rank action/episode CSVs."""
 
 
 @dataclass

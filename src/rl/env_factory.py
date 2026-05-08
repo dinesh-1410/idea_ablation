@@ -30,7 +30,7 @@ import logging
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
 
 import numpy as np
 
@@ -54,6 +54,7 @@ from src.envs.hovorka_env import (
 )
 from src.envs.parameters import HovorkaConstants, HovorkaPatientParams
 from src.envs.rl_spec import OBSERVATION_DIM
+from src.rl.action_logging import wrap_with_action_logging
 from src.rl.frame_stack import wrap_with_frame_stack
 from src.rl.ppo_config import PPOConfig, get_env_seed
 
@@ -510,6 +511,8 @@ def make_env(
     *,
     body_weight_kg: float = DEFAULT_BODY_WEIGHT_KG,
     use_frame_stack: Optional[bool] = None,
+    use_action_logging: Optional[bool] = None,
+    log_dir: Optional[Union[str, Path]] = None,
 ) -> Callable[[], gym.Env]:
     """Return an SB3-compatible thunk that builds one Gymnasium env on call.
 
@@ -539,6 +542,21 @@ def make_env(
         ``frame_stack_length * base_obs_dim`` (``672``) observation; when
         ``False`` the env returns the base 14-D observation (used by Step 1
         unit tests / direct env inspection).
+    use_action_logging
+        Optional override for ``config.logging.log_actions``. When ``True``
+        an :class:`src.rl.action_logging.ActionSafetyLoggingWrapper` is
+        inserted between :class:`PatientDayHovorkaEnv` and the optional
+        frame-stacking wrapper. ``log_dir`` must also be provided for files
+        to be written; when ``log_dir`` is ``None`` the wrapper is skipped
+        regardless of the flag.
+    log_dir
+        Experiment log directory; per-rank action / episode-summary CSVs
+        land under ``log_dir / config.logging.action_log_subdir``.
+
+    Wrapper order
+    -------------
+    ``HovorkaGymEnv -> PatientDayHovorkaEnv ->
+    [ActionSafetyLoggingWrapper] -> [FlatFrameStackWrapper]``
 
     Returns
     -------
@@ -567,6 +585,12 @@ def make_env(
         if use_frame_stack is None
         else bool(use_frame_stack)
     )
+    captured_use_action_logging = (
+        bool(config.logging.log_actions)
+        if use_action_logging is None
+        else bool(use_action_logging)
+    )
+    captured_log_dir: Optional[Path] = Path(log_dir) if log_dir is not None else None
 
     def _init() -> gym.Env:
         pairs, patient_index, meal_day_index = _load_split_indices(
@@ -595,6 +619,17 @@ def make_env(
         )
 
         env: gym.Env = patient_day_env
+        # Order: base -> patient/day -> [action logging] -> [frame stacking].
+        # Logging must be inside frame stacking so it sees the (post-shield)
+        # info dict before stacking, which only manipulates observations.
+        if captured_use_action_logging and captured_log_dir is not None:
+            env = wrap_with_action_logging(
+                env,
+                config,
+                split=captured_split,
+                env_rank=captured_rank,
+                log_dir=captured_log_dir,
+            )
         if captured_use_frame_stack:
             env = wrap_with_frame_stack(env, config)
 
@@ -616,7 +651,7 @@ def make_env(
             "rl.env_factory: created env "
             "split=%s rank=%d n_envs=%d seed=%d total_pairs=%d "
             "first_pair_index=%d first_patient_id=%s first_day_id=%s "
-            "frame_stack=%s obs_shape=%s",
+            "frame_stack=%s action_logging=%s log_dir=%s obs_shape=%s",
             captured_split,
             captured_rank,
             captured_n_envs,
@@ -626,6 +661,8 @@ def make_env(
             first_pair.get("patient_id"),
             first_pair.get("day_id"),
             captured_use_frame_stack,
+            captured_use_action_logging and captured_log_dir is not None,
+            captured_log_dir,
             tuple(env.observation_space.shape or ()),
         )
         return env

@@ -1,5 +1,11 @@
 """Reinforcement-learning experiment utilities (PPO, etc.)."""
 
+from src.rl.action_logging import (
+    ActionSafetyLoggingWrapper,
+    DEFAULT_ACTION_LOG_FIELDS,
+    DEFAULT_EPISODE_SUMMARY_FIELDS,
+    wrap_with_action_logging,
+)
 from src.rl.env_factory import (
     PatientDayAssigner,
     PatientDayHovorkaEnv,
@@ -30,6 +36,9 @@ from src.rl.ppo_config import (
 )
 
 __all__ = [
+    "ActionSafetyLoggingWrapper",
+    "DEFAULT_ACTION_LOG_FIELDS",
+    "DEFAULT_EPISODE_SUMMARY_FIELDS",
     "DEFAULT_FRAME_STACK_SIZE",
     "FlatFrameStackWrapper",
     "PPOConfig",
@@ -51,5 +60,6 @@ __all__ = [
     "resolve_run_mode_runtime",
     "save_ppo_config_snapshot",
     "select_training_device",
+    "wrap_with_action_logging",
     "wrap_with_frame_stack",
 ]
