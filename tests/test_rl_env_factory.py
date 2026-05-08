@@ -193,9 +193,16 @@ def test_get_env_seed_base_plus_rank() -> None:
     ),
 )
 def test_integration_make_env_reset_once_uses_generated_dataset() -> None:
-    """One ``reset()`` only; no rollouts. Skipped in minimal CI checkouts."""
+    """One ``reset()`` only; no rollouts. Skipped in minimal CI checkouts.
+
+    Frame stacking is *disabled* here so this test continues to exercise the
+    14-D base observation contract added in Step 1; the Step 2 wrapper is
+    covered separately in ``tests/test_rl_frame_stack.py``.
+    """
     cfg = PPOConfig()
-    env = make_env(cfg, split="train", rank=0, n_envs=1, seed=123)()
+    env = make_env(
+        cfg, split="train", rank=0, n_envs=1, seed=123, use_frame_stack=False
+    )()
     try:
         obs, info = env.reset()
         assert obs.shape == (OBSERVATION_DIM,)

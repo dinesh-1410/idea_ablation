@@ -54,6 +54,7 @@ from src.envs.hovorka_env import (
 )
 from src.envs.parameters import HovorkaConstants, HovorkaPatientParams
 from src.envs.rl_spec import OBSERVATION_DIM
+from src.rl.frame_stack import wrap_with_frame_stack
 from src.rl.ppo_config import PPOConfig, get_env_seed
 
 __all__ = [
@@ -508,6 +509,7 @@ def make_env(
     seed: Optional[int] = None,
     *,
     body_weight_kg: float = DEFAULT_BODY_WEIGHT_KG,
+    use_frame_stack: Optional[bool] = None,
 ) -> Callable[[], gym.Env]:
     """Return an SB3-compatible thunk that builds one Gymnasium env on call.
 
@@ -515,8 +517,9 @@ def make_env(
     ----------
     config
         Central :class:`src.rl.ppo_config.PPOConfig`. The factory uses
-        ``config.paths`` for split-specific dataset locations and
-        ``config.reproducibility`` for seed derivation.
+        ``config.paths`` for split-specific dataset locations,
+        ``config.reproducibility`` for seed derivation, and
+        ``config.observation`` for frame-stacking dims.
     split
         One of ``"train" / "validation" / "test"``.
     rank
@@ -530,6 +533,12 @@ def make_env(
     body_weight_kg
         Body weight for clinical <-> per-kg unit conversions at the env
         boundary. Defaults to the project reference adult.
+    use_frame_stack
+        Optional override for ``config.observation.use_frame_stack``. When
+        ``True`` the returned env emits the flat
+        ``frame_stack_length * base_obs_dim`` (``672``) observation; when
+        ``False`` the env returns the base 14-D observation (used by Step 1
+        unit tests / direct env inspection).
 
     Returns
     -------
@@ -553,6 +562,11 @@ def make_env(
     captured_rank = int(rank)
     captured_n_envs = int(n_envs)
     captured_body_weight = float(body_weight_kg)
+    captured_use_frame_stack = (
+        bool(config.observation.use_frame_stack)
+        if use_frame_stack is None
+        else bool(use_frame_stack)
+    )
 
     def _init() -> gym.Env:
         pairs, patient_index, meal_day_index = _load_split_indices(
@@ -568,7 +582,7 @@ def make_env(
         base_env = _build_base_hovorka_env(
             config, body_weight_kg=captured_body_weight
         )
-        wrapper = PatientDayHovorkaEnv(
+        patient_day_env = PatientDayHovorkaEnv(
             base_env,
             assigner,
             patient_index=patient_index,
@@ -580,11 +594,15 @@ def make_env(
             env_seed=env_seed,
         )
 
+        env: gym.Env = patient_day_env
+        if captured_use_frame_stack:
+            env = wrap_with_frame_stack(env, config)
+
         # Seed Gymnasium space samplers so any ``action_space.sample()`` /
         # ``observation_space.sample()`` callers are reproducible per rank.
         try:
-            wrapper.action_space.seed(env_seed)
-            wrapper.observation_space.seed(env_seed)
+            env.action_space.seed(env_seed)
+            env.observation_space.seed(env_seed)
         except Exception:  # pragma: no cover - defensive; spaces should support seed()
             logger.debug(
                 "Failed to seed action/observation_space on rank=%d (split=%s)",
@@ -597,7 +615,8 @@ def make_env(
         logger.info(
             "rl.env_factory: created env "
             "split=%s rank=%d n_envs=%d seed=%d total_pairs=%d "
-            "first_pair_index=%d first_patient_id=%s first_day_id=%s",
+            "first_pair_index=%d first_patient_id=%s first_day_id=%s "
+            "frame_stack=%s obs_shape=%s",
             captured_split,
             captured_rank,
             captured_n_envs,
@@ -606,8 +625,10 @@ def make_env(
             first_idx,
             first_pair.get("patient_id"),
             first_pair.get("day_id"),
+            captured_use_frame_stack,
+            tuple(env.observation_space.shape or ()),
         )
-        return wrapper
+        return env
 
     return _init
 
@@ -641,8 +662,8 @@ def _lightweight_self_check(config: Optional[PPOConfig] = None) -> Dict[str, Any
         pairs = load_patient_day_pairs(cfg, split)
         summary["splits"][split] = {"num_pairs": len(pairs)}
 
-    env0 = make_env(cfg, split="train", rank=0, n_envs=2)()
-    env1 = make_env(cfg, split="train", rank=1, n_envs=2)()
+    env0 = make_env(cfg, split="train", rank=0, n_envs=2, use_frame_stack=False)()
+    env1 = make_env(cfg, split="train", rank=1, n_envs=2, use_frame_stack=False)()
     try:
         obs0, info0 = env0.reset()
         obs1, info1 = env1.reset()

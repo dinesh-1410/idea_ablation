@@ -253,6 +253,12 @@ class PPOObservationConfig:
     control_interval_minutes: int = 5
     episode_length_steps: int = 288
 
+    # When True, the env factory wraps each base env with
+    # :class:`src.rl.frame_stack.FlatFrameStackWrapper` so PPO sees the flat
+    # 672-D stacked observation. When False, the base 14-D observation is
+    # exposed (used by Step 1 base-env tests).
+    use_frame_stack: bool = True
+
     split_train: SplitName = "train"
     split_validation: SplitName = "val"
     split_test: SplitName = "test"
