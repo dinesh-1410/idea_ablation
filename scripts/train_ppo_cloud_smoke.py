@@ -50,6 +50,7 @@ from src.rl.callbacks import (  # noqa: E402  (import after sys.path mutation)
 )
 from src.rl.ppo_config import (  # noqa: E402
     PPOConfig,
+    ceil_timesteps_to_rollout_multiple,
     create_experiment_layout,
     save_ppo_config_snapshot,
     validate_ppo_config,
@@ -295,12 +296,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     ensure_tensorboard_for_sb3()
 
     cfg = _resolve_cloud_smoke_config(args)
+    requested_total_timesteps = int(cfg.total_timesteps or CLOUD_SMOKE_TOTAL_TIMESTEPS)
     layout = create_experiment_layout(
         cfg.paths, experiment_name=cfg.experiment_name
     )
     paths = resolve_checkpoint_paths(cfg)
     paths.ensure_directories()
-    save_ppo_config_snapshot(cfg, paths.config_snapshot_path)
 
     timing = SmokeTiming()
     failure_message: Optional[str] = None
@@ -315,7 +316,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     print(
         f"[CLOUD SMOKE] experiment_dir={paths.experiment_root} "
-        f"total_timesteps={cfg.total_timesteps} ",
+        f"requested_total_timesteps={requested_total_timesteps:,}",
         flush=True,
     )
 
@@ -326,6 +327,33 @@ def main(argv: Optional[List[str]] = None) -> int:
             log_dir=paths.experiment_root / "logs",
             use_monitor=True,
         )
+        # The vec-env builder may pick n_envs from vCPUs without mutating the
+        # config; PPO's n_steps must match that choice or SB3 uses the wrong
+        # per-update stride (see local_n_steps fallback in ppo_trainer).
+        cfg.n_envs_override = int(plan.n_envs)
+        rollout_batch = int(plan.n_envs) * int(plan.n_steps)
+        if rollout_batch != int(cfg.hyperparams.rollout_total_batch_size):
+            raise ValueError(
+                f"cloud plan rollout {rollout_batch} != "
+                f"hyperparams.rollout_total_batch_size="
+                f"{cfg.hyperparams.rollout_total_batch_size}"
+            )
+        learn_target = ceil_timesteps_to_rollout_multiple(
+            requested_total_timesteps, rollout_batch_size=rollout_batch
+        )
+        cfg.sb3_total_timesteps_target = int(learn_target)
+        cfg.__post_init__()
+        validate_ppo_config(cfg)
+        save_ppo_config_snapshot(cfg, paths.config_snapshot_path)
+
+        print(
+            "[CLOUD SMOKE] "
+            f"requested_total_timesteps={requested_total_timesteps:,} "
+            "actual_total_timesteps_after_rollout_rounding="
+            f"{learn_target:,} (rollout_batch={rollout_batch:,})",
+            flush=True,
+        )
+
         actual_vec_env_type = type(vec_env).__name__
         if actual_vec_env_type == "DummyVecEnv":
             # Loud warning is already emitted by build_cloud_subproc_vec_env;
@@ -373,12 +401,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         callback_list = build_training_callbacks(
             cfg,
             paths=paths,
-            total_timesteps=int(cfg.total_timesteps),
+            total_timesteps=int(learn_target),
             run_start_time=timing.start_time,
         )
 
         trainer.learn(
-            total_timesteps=int(cfg.total_timesteps),
+            total_timesteps=int(learn_target),
             callback=callback_list,
         )
         completed_total = int(getattr(trainer.model, "num_timesteps", 0))
@@ -497,7 +525,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         rollout_total_batch_size=int(
             cfg.hyperparams.rollout_total_batch_size
         ),
-        total_timesteps_requested=int(cfg.total_timesteps),
+        total_timesteps_requested=int(requested_total_timesteps),
+        total_timesteps_after_rollout_rounding=int(learn_target),
         total_timesteps_completed=int(completed_total),
         timing=timing,
         latest_checkpoint_path=(
@@ -558,7 +587,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         split="train",
         expected_n_envs=n_envs,
         expected_n_steps=n_steps,
-        expected_total_timesteps=int(cfg.total_timesteps),
+        expected_total_timesteps=int(learn_target),
         completed_total_timesteps=int(completed_total),
         expected_vec_env_type="SubprocVecEnv",
         actual_vec_env_type=str(actual_vec_env_type),

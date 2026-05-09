@@ -115,6 +115,26 @@ def compute_rollout_n_steps(
     return total_batch_size // n_envs
 
 
+def ceil_timesteps_to_rollout_multiple(
+    requested_timesteps: int, *, rollout_batch_size: int = ROLLOUT_TOTAL_BATCH_SIZE
+) -> int:
+    """Smallest multiple of ``rollout_batch_size`` that is >= ``requested_timesteps``.
+
+    Stable-Baselines3 PPO stops after full on-policy rollouts, so
+    ``model.num_timesteps`` ends on a multiple of ``n_envs * n_steps``.
+    Using this value as SB3's ``total_timesteps`` is the shortest schedule
+    that still meets the user's requested budget (exceeding by less than one
+    rollout batch).
+    """
+    rt = int(requested_timesteps)
+    bs = int(rollout_batch_size)
+    if rt <= 0:
+        raise ValueError(f"requested_timesteps must be positive, got {requested_timesteps}")
+    if bs <= 0:
+        raise ValueError(f"rollout_batch_size must be positive, got {rollout_batch_size}")
+    return ((rt + bs - 1) // bs) * bs
+
+
 def nearest_valid_n_envs(
     requested_n_envs: int,
     *,
@@ -712,6 +732,10 @@ class PPOConfig:
 
     experiment_name: Optional[str] = None
     total_timesteps: Optional[int] = None
+    #: When set (e.g. cloud smoke after rollout rounding), SB3 ``learn`` and
+    #: resume metadata use this cap; :attr:`total_timesteps` stays the
+    #: user-requested budget.
+    sb3_total_timesteps_target: Optional[int] = None
     n_envs_override: Optional[int] = None
     seed_override: Optional[int] = None
     resume_checkpoint_path: Optional[Path] = None

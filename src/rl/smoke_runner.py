@@ -198,6 +198,7 @@ def build_run_summary(
     rollout_total_batch_size: int,
     total_timesteps_requested: int,
     total_timesteps_completed: int,
+    total_timesteps_after_rollout_rounding: Optional[int] = None,
     timing: SmokeTiming,
     latest_checkpoint_path: Optional[Path] = None,
     best_validation_checkpoint_path: Optional[Path] = None,
@@ -219,6 +220,11 @@ def build_run_summary(
         "validation_dir": str(paths.validation_dir),
         "total_timesteps_requested": int(total_timesteps_requested),
         "total_timesteps_completed": int(total_timesteps_completed),
+        "total_timesteps_after_rollout_rounding": (
+            None
+            if total_timesteps_after_rollout_rounding is None
+            else int(total_timesteps_after_rollout_rounding)
+        ),
         "vec_env_type": str(vec_env_type),
         "n_envs": int(n_envs),
         "n_steps": int(n_steps),

@@ -349,6 +349,15 @@ def test_remaining_timesteps_explicit_override() -> None:
     )
 
 
+def test_remaining_timesteps_prefers_sb3_total_timesteps_target() -> None:
+    cfg = PPOConfig(
+        total_timesteps=100_000,
+        sb3_total_timesteps_target=122_880,
+    )
+    assert remaining_timesteps_for_resume(cfg, already_trained=0) == 122_880
+    assert remaining_timesteps_for_resume(cfg, already_trained=100_000) == 22_880
+
+
 # -----------------------------------------------------------------------------
 # Test 6: ValidationCallback best-model selection (without SB3 BaseCallback)
 # -----------------------------------------------------------------------------

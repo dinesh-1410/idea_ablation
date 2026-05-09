@@ -17,6 +17,7 @@ from src.rl.ppo_config import (
     LOCKED_VALUE_NET_ARCH,
     ROLLOUT_TOTAL_BATCH_SIZE,
     PPOConfig,
+    ceil_timesteps_to_rollout_multiple,
     compute_rollout_n_steps,
     default_ppo_config,
     ppo_config_to_mapping,
@@ -87,6 +88,12 @@ def test_cloud_smoke_with_n_envs_override_8_resolves_n_steps_3072() -> None:
 def test_compute_rollout_n_steps_rejects_non_divisor() -> None:
     with pytest.raises(ValueError, match="does not divide"):
         compute_rollout_n_steps(7)  # 24576 is not divisible by 7
+
+
+def test_ceil_timesteps_to_rollout_multiple_cloud_smoke_budget() -> None:
+    assert ceil_timesteps_to_rollout_multiple(100_000) == 122_880
+    assert ceil_timesteps_to_rollout_multiple(100_000, rollout_batch_size=24576) == 122_880
+    assert ceil_timesteps_to_rollout_multiple(24576) == 24576
 
 
 def test_validate_rejects_non_divisor_n_envs_override() -> None:

@@ -331,12 +331,16 @@ def remaining_timesteps_for_resume(
         int(requested_total)
         if requested_total is not None
         else (
-            int(config.total_timesteps)
-            if config.total_timesteps is not None
+            int(config.sb3_total_timesteps_target)
+            if config.sb3_total_timesteps_target is not None
             else (
-                int(config.effective_total_timesteps())
-                if config.effective_total_timesteps() is not None
-                else 0
+                int(config.total_timesteps)
+                if config.total_timesteps is not None
+                else (
+                    int(config.effective_total_timesteps())
+                    if config.effective_total_timesteps() is not None
+                    else 0
+                )
             )
         )
     )
@@ -366,9 +370,13 @@ def write_resume_metadata(
         "n_envs": config.effective_n_envs(),
         "n_steps": config.effective_n_steps(),
         "total_timesteps_target": (
-            int(config.total_timesteps)
-            if config.total_timesteps is not None
-            else config.effective_total_timesteps()
+            int(config.sb3_total_timesteps_target)
+            if config.sb3_total_timesteps_target is not None
+            else (
+                int(config.total_timesteps)
+                if config.total_timesteps is not None
+                else config.effective_total_timesteps()
+            )
         ),
         "seed": config._effective_seed(),
         "ppo_hyperparameters": {
