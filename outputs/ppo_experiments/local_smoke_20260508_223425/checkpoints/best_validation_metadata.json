@@ -1,0 +1,45 @@
+{
+  "num_timesteps": 20000,
+  "validation_score": -73.41364086638094,
+  "best_validation_score_so_far": -73.41364086638094,
+  "model_path": "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_223425\\checkpoints\\best_validation_model.zip",
+  "aggregate_metrics": {
+    "n_episodes": 10,
+    "mean_TIR_70_180": 36.533078803782146,
+    "mean_TIR_70_250": 60.10656065967381,
+    "mean_TBR_70": 0.0,
+    "mean_TBR_54": 0.0,
+    "mean_TAR_180": 63.466921196217854,
+    "mean_TAR_250": 39.89343934032618,
+    "mean_glucose": 232.50352753162696,
+    "mean_glucose_cv": 40.88175936933585,
+    "mean_total_insulin": 4.146131094380259,
+    "mean_basal_insulin_u": 4.146131094380259,
+    "mean_micro_bolus_insulin_u": 0.0,
+    "mean_shield_intervention_rate": 0.0,
+    "failure_count": 9,
+    "failure_rate": 0.9,
+    "failure_rate_percent": 90.0,
+    "mean_episode_reward": -458.4505531925773,
+    "mean_terminal_penalty_total": 180.0,
+    "mean_glucose_risk_penalty_total": 35.617807426023134,
+    "mean_hypo_threshold_penalty_total": 0.0,
+    "mean_severe_hypo_penalty_total": 0.0,
+    "mean_hyperglycemia_180_penalty_total": 41.5521361748007,
+    "mean_hyperglycemia_250_penalty_total": 201.28060959175338,
+    "mean_insulin_excess_penalty_total": 0.0,
+    "mean_action_change_penalty_total": 3.157967690960641e-18,
+    "mean_iob_penalty_total": 0.0,
+    "termination_reason_counts": {
+      "glucose_above_450": 9,
+      "time_limit_truncation": 1
+    },
+    "last_failure_reason_counts": {
+      "glucose_above_450": 9,
+      "(none)": 1
+    }
+  },
+  "timestamp_utc": "2026-05-08T13:35:13.975871+00:00",
+  "config_snapshot_path": "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_223425\\config_snapshots\\ppo_config_snapshot.json",
+  "validation_history_path": "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_223425\\validation\\validation_history.csv"
+}

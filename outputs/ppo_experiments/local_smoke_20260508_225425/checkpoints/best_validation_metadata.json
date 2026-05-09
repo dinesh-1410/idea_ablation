@@ -1,0 +1,48 @@
+{
+  "timestep": 40000,
+  "num_timesteps": 40000,
+  "validation_score": -74.02013792687468,
+  "min_best_checkpoint_timestep": 30000,
+  "eligible_for_best_checkpoint": true,
+  "best_validation_score_so_far": -74.02013792687468,
+  "model_path": "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_225425\\checkpoints\\best_validation_model.zip",
+  "aggregate_metrics": {
+    "n_episodes": 10,
+    "mean_TIR_70_180": 36.352923124404995,
+    "mean_TIR_70_250": 59.253877897440645,
+    "mean_TBR_70": 0.0,
+    "mean_TBR_54": 0.0,
+    "mean_TAR_180": 63.647076875595005,
+    "mean_TAR_250": 40.74612210255936,
+    "mean_glucose": 234.50075626902998,
+    "mean_glucose_cv": 41.035637058443555,
+    "mean_total_insulin": 4.397876362598647,
+    "mean_basal_insulin_u": 4.386448309358123,
+    "mean_micro_bolus_insulin_u": 0.011428053240524604,
+    "mean_shield_intervention_rate": 0.0,
+    "failure_count": 9,
+    "failure_rate": 0.9,
+    "failure_rate_percent": 90.0,
+    "mean_episode_reward": -480.18671708436733,
+    "mean_terminal_penalty_total": 180.0,
+    "mean_glucose_risk_penalty_total": 37.43328769583623,
+    "mean_hypo_threshold_penalty_total": 0.0,
+    "mean_severe_hypo_penalty_total": 0.0,
+    "mean_hyperglycemia_180_penalty_total": 44.37986714428821,
+    "mean_hyperglycemia_250_penalty_total": 218.37355852669776,
+    "mean_insulin_excess_penalty_total": 0.0,
+    "mean_action_change_penalty_total": 3.717545164909987e-06,
+    "mean_iob_penalty_total": 0.0,
+    "termination_reason_counts": {
+      "glucose_above_450": 9,
+      "time_limit_truncation": 1
+    },
+    "last_failure_reason_counts": {
+      "glucose_above_450": 9,
+      "(none)": 1
+    }
+  },
+  "timestamp_utc": "2026-05-08T13:55:54.147541+00:00",
+  "config_snapshot_path": "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_225425\\config_snapshots\\ppo_config_snapshot.json",
+  "validation_history_path": "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_225425\\validation\\validation_history.csv"
+}

@@ -1,0 +1,1 @@
+split,env_rank,episode_index,patient_id,day_id,pair_id,episode_length,total_reward,mean_glucose_mgdl,min_glucose_mgdl,max_glucose_mgdl,total_insulin_u,shield_intervention_count,terminated,truncated,termination_reason

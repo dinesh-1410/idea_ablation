@@ -1,0 +1,13 @@
+[TRAIN] Starting run: target=45,000 steps | run_mode=local_debug | n_envs=2 | n_steps=12288 | interval=25,000
+[CKPT] Saved latest checkpoint at 20,000 steps: C:\Users\HKMESU\Desktop\HARE KRISHNA - IDeA Final project evaluation\insulin-rl-controller\outputs\ppo_experiments\local_smoke_20260508_205318\checkpoints\latest_model.zip
+[CKPT] Saved numbered checkpoint at 20,000 steps: C:\Users\HKMESU\Desktop\HARE KRISHNA - IDeA Final project evaluation\insulin-rl-controller\outputs\ppo_experiments\local_smoke_20260508_205318\checkpoints\checkpoint_step_000020000.zip
+[VAL] Started validation at 20,000 steps on 10 episodes.
+[VAL] Finished: score=15.686 | TIR70-180=36.5% | TBR<70=0.0% | TBR<54=0.0% | TAR>250=39.9% | failures=90.0%
+[BEST] New best validation model saved at 20,000 steps: C:\Users\HKMESU\Desktop\HARE KRISHNA - IDeA Final project evaluation\insulin-rl-controller\outputs\ppo_experiments\local_smoke_20260508_205318\checkpoints\best_validation_model.zip
+[TRAIN] 25,000 / 45,000 steps (55.6%) | elapsed 00:01:14 | 335.8 steps/s | n_envs=2 | n_steps=12288 | latest_ckpt=latest_model.zip | val_score=15.686 | best_val_score=15.686
+[CKPT] Saved latest checkpoint at 40,000 steps: C:\Users\HKMESU\Desktop\HARE KRISHNA - IDeA Final project evaluation\insulin-rl-controller\outputs\ppo_experiments\local_smoke_20260508_205318\checkpoints\latest_model.zip
+[CKPT] Saved numbered checkpoint at 40,000 steps: C:\Users\HKMESU\Desktop\HARE KRISHNA - IDeA Final project evaluation\insulin-rl-controller\outputs\ppo_experiments\local_smoke_20260508_205318\checkpoints\checkpoint_step_000040000.zip
+[VAL] Started validation at 40,000 steps on 10 episodes.
+[VAL] Finished: score=15.080 | TIR70-180=36.4% | TBR<70=0.0% | TBR<54=0.0% | TAR>250=40.7% | failures=90.0%
+[VAL] No new best model. Current score=15.080, best score so far=15.686.
+[TRAIN] Finished: 49,152 steps in 00:02:14.

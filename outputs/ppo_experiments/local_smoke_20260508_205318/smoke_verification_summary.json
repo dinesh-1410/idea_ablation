@@ -1,0 +1,189 @@
+{
+  "run_mode": "local_debug",
+  "experiment_dir": "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_205318",
+  "checkpoint_dir": "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_205318\\checkpoints",
+  "validation_dir": "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_205318\\validation",
+  "n_envs": 2,
+  "n_steps": 12288,
+  "expected_total_timesteps": 45000,
+  "completed_total_timesteps": 49152,
+  "vec_env_type": "DummyVecEnv",
+  "components": [
+    {
+      "name": "training_timesteps",
+      "passed": true,
+      "details": {
+        "expected_total": 45000,
+        "completed_total": 49152,
+        "rollout_size": 24576
+      },
+      "errors": []
+    },
+    {
+      "name": "vectorization",
+      "passed": true,
+      "details": {
+        "expected_vec_env_type": "DummyVecEnv",
+        "actual_vec_env_type": "DummyVecEnv",
+        "expected_n_envs": 2,
+        "actual_n_envs": 2,
+        "expected_n_steps": 12288,
+        "actual_n_steps": 12288,
+        "expected_rollout_total": 24576
+      },
+      "errors": []
+    },
+    {
+      "name": "checkpointing",
+      "passed": true,
+      "details": {
+        "latest_model_path": "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_205318\\checkpoints\\latest_model.zip",
+        "numbered_checkpoints": [
+          "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_205318\\checkpoints\\checkpoint_step_000020000.zip",
+          "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_205318\\checkpoints\\checkpoint_step_000040000.zip"
+        ],
+        "best_model_path": "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_205318\\checkpoints\\best_validation_model.zip",
+        "resume_metadata_path": "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_205318\\checkpoints\\resume_metadata.json",
+        "validation_succeeded": true
+      },
+      "errors": []
+    },
+    {
+      "name": "validation",
+      "passed": true,
+      "details": {
+        "history_path": "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_205318\\validation\\validation_history.csv",
+        "n_validation_runs": 2,
+        "per_run_json_files": [
+          "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_205318\\validation\\validation_step_000020000.json",
+          "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_205318\\validation\\validation_step_000040000.json"
+        ],
+        "per_run_csv_files": [
+          "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_205318\\validation\\validation_step_000020000.csv",
+          "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_205318\\validation\\validation_step_000040000.csv"
+        ],
+        "last_validation_score": 15.079862073125314
+      },
+      "errors": []
+    },
+    {
+      "name": "action_logging",
+      "passed": true,
+      "details": {
+        "action_log_dir": "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_205318\\logs\\action_logs",
+        "action_log_files": [
+          "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_205318\\logs\\action_logs\\actions_train_rank000.csv",
+          "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\outputs\\ppo_experiments\\local_smoke_20260508_205318\\logs\\action_logs\\actions_train_rank001.csv"
+        ],
+        "columns_per_file": {
+          "actions_train_rank000.csv": [
+            "global_step_within_env",
+            "episode_index",
+            "episode_step",
+            "split",
+            "env_rank",
+            "n_envs",
+            "patient_id",
+            "day_id",
+            "pair_id",
+            "raw_basal_multiplier",
+            "raw_micro_bolus",
+            "safe_basal_multiplier",
+            "safe_micro_bolus",
+            "shield_intervened",
+            "shield_reasons",
+            "glucose_mgdl",
+            "iob_u",
+            "reward",
+            "terminated",
+            "truncated",
+            "scheduled_basal_u_per_h",
+            "insulin_u_per_h",
+            "total_insulin_u_this_step",
+            "latest_meal_carbs_g",
+            "time_since_latest_meal_min",
+            "solver_success",
+            "failure_reason"
+          ],
+          "actions_train_rank001.csv": [
+            "global_step_within_env",
+            "episode_index",
+            "episode_step",
+            "split",
+            "env_rank",
+            "n_envs",
+            "patient_id",
+            "day_id",
+            "pair_id",
+            "raw_basal_multiplier",
+            "raw_micro_bolus",
+            "safe_basal_multiplier",
+            "safe_micro_bolus",
+            "shield_intervened",
+            "shield_reasons",
+            "glucose_mgdl",
+            "iob_u",
+            "reward",
+            "terminated",
+            "truncated",
+            "scheduled_basal_u_per_h",
+            "insulin_u_per_h",
+            "total_insulin_u_this_step",
+            "latest_meal_carbs_g",
+            "time_since_latest_meal_min",
+            "solver_success",
+            "failure_reason"
+          ]
+        },
+        "expected_n_envs": 2
+      },
+      "errors": []
+    },
+    {
+      "name": "frame_stacking",
+      "passed": true,
+      "details": {
+        "expected_dim": 672,
+        "observed_shape": [
+          2,
+          672
+        ]
+      },
+      "errors": []
+    },
+    {
+      "name": "deterministic_patient_day_assignment",
+      "passed": true,
+      "details": {
+        "first_pair_indices": [
+          0,
+          1
+        ]
+      },
+      "errors": []
+    },
+    {
+      "name": "numerical_health",
+      "passed": true,
+      "details": {
+        "reason": null
+      },
+      "errors": []
+    },
+    {
+      "name": "timing",
+      "passed": true,
+      "details": {
+        "run_start_time": 1778241198.3195875,
+        "run_start_iso": "2026-05-08T11:53:18.319592+00:00",
+        "run_end_time": 1778241335.966162,
+        "run_end_iso": "2026-05-08T11:55:35.966168+00:00",
+        "elapsed_seconds": 137.6465744972229,
+        "elapsed_hhmmss": "00:02:17"
+      },
+      "errors": []
+    }
+  ],
+  "overall_passed": true,
+  "saved_at_utc": "2026-05-08T11:55:36.035320+00:00"
+}
