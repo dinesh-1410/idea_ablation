@@ -1,0 +1,2 @@
+[TRAIN] Starting run: target=49,152 steps | run_mode=cloud_smoke | n_envs=16 | n_steps=1536 | interval=25,000
+[TIMER] checkpoint at 20,000 took 0.085s

@@ -1,0 +1,2 @@
+[TRAIN] Starting run: target=24,576 steps | run_mode=local_debug | n_envs=2 | n_steps=12288 | interval=25,000
+[TRAIN] Finished: 24,576 steps in 00:01:32.
