@@ -7,7 +7,7 @@ The agreed RL spec (constants in :mod:`src.envs.rl_spec`):
 * **Action** is 2-D ``[basal_multiplier, micro_bolus_u]`` clipped to
   ``[0, BASAL_MULTIPLIER_MAX] x [0, MICRO_BOLUS_MAX_U]``. The basal
   multiplier scales the project nominal scheduled basal
-  (~0.38 U/h equilibrium); the micro-bolus is a per-step bolus in U.
+  (~0.384 U/h equilibrium); the micro-bolus is a per-step bolus in U.
   The raw action is passed through an optional safety shield
   (:class:`src.safety.insulin_rl_safety_shield.InsulinRLSafetyShield` or
   legacy :class:`src.controllers.safety_shield.IOBSafetyShield`) before being
@@ -129,8 +129,10 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_DT_MIN: float = CONTROL_INTERVAL_MIN
 DEFAULT_MAX_EPISODE_STEPS: int = 288  # 24 h at 5 min
-DEFAULT_FALLBACK_BASAL_U_PER_H: float = 0.7
-DEFAULT_BASAL_JSON_PATH: str = "artifacts/nominal_basal.json"
+
+# Repo-root resolution so SubprocVecEnv workers agree regardless of process cwd.
+_REPO_ROOT: Path = Path(__file__).resolve().parents[2]
+DEFAULT_BASAL_JSON_PATH: str = str(_REPO_ROOT / "artifacts" / "nominal_basal.json")
 DEFAULT_BODY_WEIGHT_KG: float = 70.0
 """Reference adult body weight used at the env boundary to convert
 between clinical (U/h, grams) and per-kg model units. Conventional
@@ -175,6 +177,88 @@ DEFAULT_FALLBACK_EQUILIBRIUM_BASAL_U_PER_H: float = 0.384
 the calibrated value recorded in :doc:`/docs/dev_status.md`
 (equilibrium_basal_u_per_kg_h ≈ 5.49e-3 → 0.3843 U/h at 70 kg)."""
 
+CALIBRATED_CONSERVATIVE_BASAL_FACTOR: float = 0.8
+"""Matches :func:`src.envs.basal_calibration.find_nominal_basal`
+(conservative = factor × equilibrium per kg)."""
+
+DEFAULT_FALLBACK_CONSERVATIVE_BASAL_U_PER_H: float = (
+    DEFAULT_FALLBACK_EQUILIBRIUM_BASAL_U_PER_H * CALIBRATED_CONSERVATIVE_BASAL_FACTOR
+)
+"""Fallback *conservative* basal (U/h) at 70 kg when JSON is missing. **Must**
+stay in sync with :data:`DEFAULT_FALLBACK_EQUILIBRIUM_BASAL_U_PER_H`; the
+historical ``0.7`` U/h default was inconsistent and produced alternating
+references vs the equilibrium / IOB path."""
+
+# Back-compat name used by :mod:`src.envs.vector_env` and older scripts.
+DEFAULT_FALLBACK_BASAL_U_PER_H: float = DEFAULT_FALLBACK_CONSERVATIVE_BASAL_U_PER_H
+
+
+def resolve_nominal_basal_rates(
+    json_path: str,
+    body_weight_kg: float,
+) -> Tuple[float, float, str, str]:
+    """Load conservative + equilibrium basal (U/h) from one JSON read.
+
+    If the file is missing or invalid, returns **paired** fallbacks:
+    equilibrium = :data:`DEFAULT_FALLBACK_EQUILIBRIUM_BASAL_U_PER_H`,
+    conservative = ``0.8 × equilibrium`` — never mix JSON equilibrium with
+    a mismatched hard-coded conservative (the old 0.7 U/h bug).
+
+    If ``equilibrium_basal_u_per_kg_h`` is present but
+    ``conservative_basal_u_per_kg_h`` is absent, conservative is
+    ``0.8 × equilibrium`` in U/h (same rule as calibration output).
+
+    Returns ``(conservative_u_per_h, equilibrium_u_per_h, cons_source,
+    eq_source)`` where each source is ``"json"``, ``"fallback"``, or
+    ``"derived_from_equilibrium_json"``.
+    """
+    bw = float(body_weight_kg)
+    p = Path(json_path)
+    if not p.is_file():
+        eq = float(DEFAULT_FALLBACK_EQUILIBRIUM_BASAL_U_PER_H)
+        cons = float(DEFAULT_FALLBACK_CONSERVATIVE_BASAL_U_PER_H)
+        logger.warning(
+            "Nominal-basal artifact not found at %s; using paired fallbacks "
+            "equilibrium=%.6f U/h, conservative=%.6f U/h (%.1f×equilibrium). "
+            "Run scripts/calibrate_nominal_basal.py to generate the file.",
+            json_path,
+            eq,
+            cons,
+            CALIBRATED_CONSERVATIVE_BASAL_FACTOR,
+        )
+        return cons, eq, "fallback", "fallback"
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError(f"expected object at root, got {type(data).__name__}")
+        eq_kg = float(data["equilibrium_basal_u_per_kg_h"])
+        if not np.isfinite(eq_kg) or eq_kg < 0.0:
+            raise ValueError(f"bad equilibrium basal per kg: {eq_kg}")
+        eq = eq_kg * bw
+        c_raw = data.get("conservative_basal_u_per_kg_h", None)
+        if c_raw is None:
+            cons = float(CALIBRATED_CONSERVATIVE_BASAL_FACTOR) * float(eq)
+            c_src = "derived_from_equilibrium_json"
+        else:
+            c_kg = float(c_raw)
+            if not np.isfinite(c_kg) or c_kg < 0.0:
+                raise ValueError(f"bad conservative basal per kg: {c_kg}")
+            cons = c_kg * bw
+            c_src = "json"
+        return cons, eq, c_src, "json"
+    except Exception as exc:
+        eq = float(DEFAULT_FALLBACK_EQUILIBRIUM_BASAL_U_PER_H)
+        cons = float(DEFAULT_FALLBACK_CONSERVATIVE_BASAL_U_PER_H)
+        logger.warning(
+            "Invalid nominal-basal JSON at %s (%s); using paired fallbacks "
+            "equilibrium=%.6f U/h, conservative=%.6f U/h.",
+            json_path,
+            exc,
+            eq,
+            cons,
+        )
+        return cons, eq, "fallback", "fallback"
+
 
 def _load_basal_field_u_per_h(
     json_path: str,
@@ -209,7 +293,7 @@ def _load_basal_field_u_per_h(
 def load_conservative_basal_u_per_h(
     json_path: str = DEFAULT_BASAL_JSON_PATH,
     body_weight_kg: float = DEFAULT_BODY_WEIGHT_KG,
-    fallback_u_per_h: float = DEFAULT_FALLBACK_BASAL_U_PER_H,
+    fallback_u_per_h: float = DEFAULT_FALLBACK_CONSERVATIVE_BASAL_U_PER_H,
 ) -> Tuple[float, str]:
     """Load the conservative basal as a clinical U/h rate.
 
@@ -294,9 +378,12 @@ class HovorkaGymEnv(gym.Env):
     meal_schedule
         Optional ``MealSchedule``; defaults to no meals.
     conservative_basal_u_per_h
-        Optional explicit nominal basal (U/h). If None, the env reads
-        ``artifacts/nominal_basal.json`` (or falls back to
-        :data:`DEFAULT_FALLBACK_BASAL_U_PER_H`).
+        Optional explicit **conservative** fasting basal (U/h). If None, the
+        env loads ``basal_json_path`` via :func:`resolve_nominal_basal_rates`
+        (paired conservative + equilibrium; fallbacks stay mutually consistent).
+    env_diagnostic_label
+        Optional short label (e.g. ``"split=train rank=3"``) included in the
+        one-line resolved-basal log for multi-env debugging.
     basal_json_path
         Override for the JSON artifact path.
     dt_min
@@ -347,6 +434,7 @@ class HovorkaGymEnv(gym.Env):
         debug_solver: bool = False,
         observation_layer: Optional[ObservationLayer] = None,
         safety_shield: Optional[Any] = None,
+        env_diagnostic_label: Optional[str] = None,
     ) -> None:
         super().__init__()
         if not np.isfinite(body_weight_kg) or body_weight_kg <= 0.0:
@@ -371,26 +459,38 @@ class HovorkaGymEnv(gym.Env):
         )
 
         if conservative_basal_u_per_h is None:
-            basal, source = load_conservative_basal_u_per_h(
+            cons, eq, c_src, e_src = resolve_nominal_basal_rates(
+                basal_json_path, self._body_weight_kg
+            )
+            self._conservative_basal_u_per_h = cons
+            self._basal_source = c_src
+            self._equilibrium_basal_u_per_h = eq
+            self._equilibrium_basal_source = e_src
+        else:
+            self._conservative_basal_u_per_h = float(conservative_basal_u_per_h)
+            self._basal_source = "explicit"
+            equilibrium, eq_source = load_equilibrium_basal_u_per_h(
                 basal_json_path,
                 body_weight_kg=self._body_weight_kg,
             )
-        else:
-            basal, source = float(conservative_basal_u_per_h), "explicit"
-        self._conservative_basal_u_per_h = basal
-        self._basal_source = source
+            self._equilibrium_basal_u_per_h = equilibrium
+            self._equilibrium_basal_source = eq_source
+
         self._basal_json_path = basal_json_path
 
-        # Equilibrium (drift-free fasting) basal -- the OpenAPS-style
-        # "scheduled basal" reference used by the IOB calculator and the
-        # safety shield. Loaded from the same artefact as the
-        # conservative basal so we don't duplicate the source of truth.
-        equilibrium, eq_source = load_equilibrium_basal_u_per_h(
+        # One clear line per env construction (SubprocVecEnv: one process
+        # message per worker / rank label when provided).
+        label = env_diagnostic_label or "env"
+        logger.info(
+            "hovorka_env [%s] nominal basals: equilibrium=%.6f U/h (%s), "
+            "conservative=%.6f U/h (%s), scheduled_ref=equilibrium, json=%s",
+            label,
+            self._equilibrium_basal_u_per_h,
+            self._equilibrium_basal_source,
+            self._conservative_basal_u_per_h,
+            self._basal_source,
             basal_json_path,
-            body_weight_kg=self._body_weight_kg,
         )
-        self._equilibrium_basal_u_per_h = equilibrium
-        self._equilibrium_basal_source = eq_source
 
         # Action: [basal_multiplier, micro_bolus_u]. Both clipped to
         # [low, high] before reaching the safety shield.
@@ -451,11 +551,13 @@ class HovorkaGymEnv(gym.Env):
         self._previous_delivered_micro_bolus_u: float = (
             INITIAL_POLICY_MICRO_BOLUS_U
         )
-        # Fixed reference used for the basal-multiplier -> U/h scaling
-        # *and* for the IOB scheduled-basal reference. Defaults to the
-        # documented constant; reset() overrides it with the calibrated
-        # equilibrium basal so we don't duplicate values.
-        self._scheduled_basal_u_per_h: float = float(SCHEDULED_BASAL_U_PER_HR)
+        # Scheduled basal = drift-free equilibrium (U/h): basal multiplier,
+        # IOB deviation model, safety shield, and reward insulin excess all
+        # reference this same value (see :meth:`step` and
+        # :func:`src.envs.reward.compute_reward`).
+        self._scheduled_basal_u_per_h: float = float(
+            self._equilibrium_basal_u_per_h
+        )
 
         # OpenAPS-style IOB event log; populated incrementally by step().
         # Stored in absolute episode time so the bookkeeping is robust
@@ -931,6 +1033,7 @@ class HovorkaGymEnv(gym.Env):
             prev_micro_bolus_u=self.prev_micro_bolus_u,
             consecutive_below_54_steps=self.consecutive_below_54_steps,
             solver_failed=solver_failed,
+            scheduled_basal_u_per_h=self._scheduled_basal_u_per_h,
         )
 
         terminated = reward_terminated

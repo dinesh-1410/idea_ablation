@@ -4,9 +4,9 @@ Pure penalty reward ``r_t = -C_t`` with an optional shared terminal penalty
 (``-200``) on clinical or numerical failure. IOB is **not** part of the cost;
 IOB limiting is handled only by the safety shield and observations.
 
-Insulin above the **scheduled** per-step delivery (``m=1``, ``b=0`` at
-0.38 U/h over the control interval) is penalised; reductions below schedule
-incur **no** insulin-magnitude penalty.
+Insulin above the **scheduled** per-step delivery (``m=1``, ``b=0`` at the
+environment scheduled basal rate U/h over the control interval) is penalised;
+reductions below schedule incur **no** insulin-magnitude penalty.
 
 Disclaimer: academic simulation-only research code; not a medical device.
 """
@@ -102,9 +102,11 @@ def _attach_reward_breakdown(
 def _delivered_insulin_step_u(
     basal_multiplier: float,
     micro_bolus_u: float,
+    *,
+    scheduled_basal_u_per_h: float,
 ) -> float:
     return float(micro_bolus_u) + float(basal_multiplier) * float(
-        SCHEDULED_BASAL_RATE_U_PER_HR * STEP_HOURS
+        scheduled_basal_u_per_h * STEP_HOURS
     )
 
 
@@ -129,6 +131,8 @@ def compute_reward(
     prev_micro_bolus_u: float,
     consecutive_below_54_steps: int,
     solver_failed: bool = False,
+    *,
+    scheduled_basal_u_per_h: Optional[float] = None,
 ) -> Tuple[float, bool, Dict[str, Any]]:
     """Return ``(reward, terminated, reward_info)`` for one env step.
 
@@ -138,14 +142,28 @@ def compute_reward(
       no glucose cost terms.
     * **Glucose <= 0:** ``invalid_glucose``; ``reward = -TERMINAL_PENALTY``.
 
-    Delivered insulin for the excess penalty uses
-    ``u_t = b_t + m_t * SCHEDULED_BASAL_RATE_U_PER_HR * STEP_HOURS`` with
-    ``u_scheduled = U_SCHEDULED_STEP_U`` at ``m=1``, ``b=0``. Only
-    ``max(0, u_t - u_scheduled)`` contributes to cost.
+    Delivered insulin for the excess penalty uses the same scheduled basal
+    rate (U/h) as :meth:`src.envs.hovorka_env.HovorkaGymEnv.step` pump scaling.
+    When ``scheduled_basal_u_per_h`` is omitted, uses
+    :data:`src.envs.rl_spec.SCHEDULED_BASAL_U_PER_HR` (fallback / unit tests).
     """
-    u_t = _delivered_insulin_step_u(basal_multiplier, micro_bolus_u)
-    u_scheduled = float(U_SCHEDULED_STEP_U)
+    sched_rate = (
+        float(scheduled_basal_u_per_h)
+        if scheduled_basal_u_per_h is not None
+        else float(SCHEDULED_BASAL_U_PER_HR)
+    )
+    u_t = _delivered_insulin_step_u(
+        basal_multiplier,
+        micro_bolus_u,
+        scheduled_basal_u_per_h=sched_rate,
+    )
+    u_scheduled = float(1.0 * sched_rate * STEP_HOURS)
     excess_u = max(0.0, u_t - u_scheduled)
+    u_max_step = float(
+        MAX_MICRO_BOLUS_U
+        + MAX_BASAL_MULTIPLIER * sched_rate * STEP_HOURS
+    )
+    u_excess_max = max(u_max_step - u_scheduled, 1e-12)
 
     reward_info: Dict[str, Any] = {
         "glucose_mgdl": float(glucose_mgdl),
@@ -158,7 +176,7 @@ def compute_reward(
         "above_250_cost": None,
         "glucose_cost": None,
         "insulin_delivered_u": float(u_t),
-        "scheduled_insulin_u": float(u_scheduled),
+        "scheduled_basal_u_per_h_used": float(sched_rate),
         "excess_insulin_u": float(excess_u),
         "excess_insulin_cost": None,
         "smoothness_cost": None,
@@ -248,7 +266,7 @@ def compute_reward(
         + above_250_cost
     )
 
-    norm_excess = max(0.0, excess_u / float(U_EXCESS_MAX_U))
+    norm_excess = max(0.0, excess_u / u_excess_max)
     excess_insulin_cost = _EXCESS_INSULIN_WEIGHT * norm_excess * norm_excess
 
     dm = (float(basal_multiplier) - float(prev_basal_multiplier)) / float(

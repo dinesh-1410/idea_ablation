@@ -9,7 +9,9 @@ and saves a glucose / insulin / meal plot for each into
     3. bolus.png       - basal + a single 2 U bolus at t=30 min over 6 h.
 
 All scripts read the conservative basal from ``artifacts/nominal_basal.json``
-if it exists; otherwise they fall back to a hard-coded 0.7 U/h.
+if it exists; otherwise they fall back to the same paired defaults as
+:data:`src.envs.hovorka_env.DEFAULT_FALLBACK_CONSERVATIVE_BASAL_U_PER_H`
+(~0.307 U/h at 70 kg with equilibrium ~0.384 U/h).
 """
 from __future__ import annotations
 

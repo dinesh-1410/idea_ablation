@@ -47,6 +47,7 @@ from src.data.loaders import (
     meal_schedule_from_record,
 )
 from src.envs.hovorka_env import (
+    DEFAULT_BASAL_JSON_PATH,
     DEFAULT_BODY_WEIGHT_KG,
     DEFAULT_DT_MIN,
     DEFAULT_MAX_EPISODE_STEPS,
@@ -485,9 +486,11 @@ def _resolve_env_seed(config: PPOConfig, rank: int, override_seed: Optional[int]
 
 
 def _build_base_hovorka_env(
-    config: PPOConfig,
     *,
     body_weight_kg: float,
+    split: str,
+    env_rank: int,
+    n_envs: int,
 ) -> HovorkaGymEnv:
     """Construct the underlying :class:`HovorkaGymEnv` (no patient/day yet).
 
@@ -499,6 +502,8 @@ def _build_base_hovorka_env(
         body_weight_kg=body_weight_kg,
         dt_min=DEFAULT_DT_MIN,
         max_episode_steps=DEFAULT_MAX_EPISODE_STEPS,
+        basal_json_path=DEFAULT_BASAL_JSON_PATH,
+        env_diagnostic_label=f"split={split} rank={env_rank} n_envs={n_envs}",
     )
 
 
@@ -622,7 +627,10 @@ def make_env(
         )
 
         base_env = _build_base_hovorka_env(
-            config, body_weight_kg=captured_body_weight
+            body_weight_kg=captured_body_weight,
+            split=captured_split,
+            env_rank=captured_rank,
+            n_envs=captured_n_envs,
         )
         patient_day_env = PatientDayHovorkaEnv(
             base_env,

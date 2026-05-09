@@ -17,7 +17,7 @@ The scheduled basal reference is **not** duplicated here; it is read
 from the existing simulator artefact at
 :func:`src.envs.hovorka_env.load_equilibrium_basal_u_per_h` (per-kg
 field ``equilibrium_basal_u_per_kg_h`` in
-``artifacts/nominal_basal.json``, ≈ 0.38 U/h at 70 kg).
+``artifacts/nominal_basal.json``, ≈ 0.384 U/h at 70 kg).
 
 Math (OpenAPS exponential model)
 --------------------------------
@@ -335,7 +335,7 @@ def default_scheduled_basal_ref_u_per_h(
     ``artifacts/nominal_basal.json`` -- via
     :func:`src.envs.hovorka_env.load_equilibrium_basal_u_per_h`. The IOB
     module never invents a new scheduled-basal value; if the artefact
-    is missing, the loader's documented fallback (~0.38 U/h at 70 kg)
+    is missing, the loader's documented fallback (~0.384 U/h at 70 kg)
     is used and a warning is logged.
     """
     # Imported here to avoid a circular import at module load time

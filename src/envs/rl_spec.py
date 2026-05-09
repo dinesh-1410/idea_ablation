@@ -48,12 +48,14 @@ MICRO_BOLUS_MAX_U: float = 0.20
 # Insulin scaling
 # ---------------------------------------------------------------------------
 
-SCHEDULED_BASAL_U_PER_HR: float = 0.38
+SCHEDULED_BASAL_U_PER_HR: float = 0.384
 """Agreed nominal scheduled-basal pump rate (U/h) used to scale the
 ``basal_multiplier`` action. Matches the simulator's drift-free fasting
-equilibrium basal at 70 kg (~0.384 U/h, see ``artifacts/nominal_basal.json``).
-The env normally uses the calibrated value; this constant is the
-documented fallback / display value."""
+equilibrium basal at 70 kg (see ``artifacts/nominal_basal.json`` /
+:data:`src.envs.hovorka_env.DEFAULT_FALLBACK_EQUILIBRIUM_BASAL_U_PER_H`).
+The env threads :meth:`~src.envs.hovorka_env.HovorkaGymEnv.equilibrium_basal_u_per_h`
+into :func:`src.envs.reward.compute_reward`; this constant is only the
+fallback when no per-env rate is supplied."""
 
 CONTROL_INTERVAL_MIN: float = 5.0
 """Control interval (min). The env always advances by this in step()."""
