@@ -34,7 +34,13 @@ LOCKED_BASE_OBS_DIM: int = 14
 LOCKED_STACKED_OBS_DIM: int = LOCKED_FRAME_STACK_LENGTH * LOCKED_BASE_OBS_DIM
 LOCKED_ACTION_DIM: int = 2
 
-RunMode = Literal["local_debug", "cloud_smoke", "cloud_final"]
+RunMode = Literal[
+    "local_debug",
+    "cloud_smoke",
+    "cloud_final",
+    "cloud_final_1m",
+    "cloud_final_5m",
+]
 VecEnvType = Literal["DummyVecEnv", "SubprocVecEnv"]
 SplitName = Literal["train", "val", "test"]
 
@@ -133,6 +139,29 @@ def ceil_timesteps_to_rollout_multiple(
     if bs <= 0:
         raise ValueError(f"rollout_batch_size must be positive, got {rollout_batch_size}")
     return ((rt + bs - 1) // bs) * bs
+
+
+def resolve_effective_total_timesteps(
+    requested_total_timesteps: int,
+    rollout_total_batch_size: int = ROLLOUT_TOTAL_BATCH_SIZE,
+) -> int:
+    """Cloud-final alias for :func:`ceil_timesteps_to_rollout_multiple`.
+
+    The Step-14 cloud final scripts (``train_ppo_cloud_1m.py`` and
+    ``train_ppo_cloud_5m.py``) use this name to make the rollout-rounding
+    intent obvious in the runner code.
+
+    Examples
+    --------
+    >>> resolve_effective_total_timesteps(1_000_000)
+    1007616
+    >>> resolve_effective_total_timesteps(5_000_000)
+    5013504
+    """
+    return ceil_timesteps_to_rollout_multiple(
+        int(requested_total_timesteps),
+        rollout_batch_size=int(rollout_total_batch_size),
+    )
 
 
 def nearest_valid_n_envs(
@@ -421,6 +450,24 @@ def resolve_run_mode_runtime(mode: RunMode) -> RunModeRuntime:
             smoke_total_timesteps=None,
             final_total_timesteps_default=5_000_000,
         )
+    if mode == "cloud_final_1m":
+        return RunModeRuntime(
+            run_mode=mode,
+            vec_env_type="SubprocVecEnv",
+            fixed_n_envs=None,
+            fixed_n_steps=None,
+            smoke_total_timesteps=None,
+            final_total_timesteps_default=1_000_000,
+        )
+    if mode == "cloud_final_5m":
+        return RunModeRuntime(
+            run_mode=mode,
+            vec_env_type="SubprocVecEnv",
+            fixed_n_envs=None,
+            fixed_n_steps=None,
+            smoke_total_timesteps=None,
+            final_total_timesteps_default=5_000_000,
+        )
     raise ValueError(f"Unknown run mode: {mode!r}")
 
 
@@ -588,6 +635,19 @@ class PPOValidationConfig:
     :meth:`PPOConfig.effective_min_best_checkpoint_timestep`.
     """
 
+    best_checkpoint_updates_enabled: bool = True
+    """Master switch for ``best_validation_model.zip`` updates (Step 14).
+
+    When ``False`` the :class:`ValidationCallback` still runs every
+    ``validation_freq_steps``, still appends to ``validation_history.csv``,
+    and still writes ``validation_step_*.json`` / ``.csv`` artefacts, but
+    it never updates ``best_validation_model.zip`` /
+    ``best_validation_metadata.json``. The 1M cloud-final diagnostic run
+    (:mod:`scripts.train_ppo_cloud_1m`) uses this to keep its
+    rollout-quality logs without contaminating the longer 5M run's best
+    checkpoint.
+    """
+
 
 @dataclass
 class PPOProgressConfig:
@@ -750,6 +810,13 @@ class PPOConfig:
         # PPOResumeConfig so callers (and CLI overrides) only have to set one.
         if self.resume_checkpoint_path is not None and self.resume.explicit_path is None:
             self.resume.explicit_path = Path(self.resume_checkpoint_path)
+        # Step 14: the 1M cloud-final diagnostic run must NEVER update
+        # ``best_validation_model.zip``. Force the default off when the
+        # caller has not explicitly opted back in (the default validation
+        # config is constructed with ``best_checkpoint_updates_enabled=True``,
+        # so we have to flip it after construction for this run mode).
+        if self.run_mode == "cloud_final_1m":
+            self.validation.best_checkpoint_updates_enabled = False
 
     def _effective_seed(self) -> int:
         if self.seed_override is not None:
@@ -827,7 +894,13 @@ class PPOConfig:
         )
 
     def effective_min_best_checkpoint_timestep(self) -> int:
-        """Warm-up before ``best_validation_model`` selection may update."""
+        """Warm-up before ``best_validation_model`` selection may update.
+
+        For ``cloud_final_1m`` (best updates disabled by default) the
+        threshold is treated as effectively unreachable so even the
+        defensive eligibility check on the callback path returns
+        ``False`` for every validation pass.
+        """
         if self.validation.min_best_checkpoint_timestep is not None:
             return max(0, int(self.validation.min_best_checkpoint_timestep))
         rm = self.run_mode
@@ -835,6 +908,14 @@ class PPOConfig:
             return 30_000
         if rm == "cloud_final":
             return 1_500_000
+        if rm == "cloud_final_1m":
+            # Best-checkpoint updates are disabled for the 1M diagnostic
+            # run; the warm-up gate is set high so the eligibility check
+            # always evaluates False even if best updates are
+            # accidentally re-enabled.
+            return 10**18
+        if rm == "cloud_final_5m":
+            return 2_000_000
         return 30_000
 
 
@@ -1283,6 +1364,9 @@ def ppo_config_to_mapping(cfg: PPOConfig) -> dict[str, Any]:
         "min_best_checkpoint_timestep": int(
             cfg.effective_min_best_checkpoint_timestep()
         ),
+        "best_checkpoint_updates_enabled": bool(
+            cfg.validation.best_checkpoint_updates_enabled
+        ),
         "progress_enabled": bool(cfg.progress.enabled),
         "progress_short_run_interval": int(cfg.progress.short_run_interval),
         "progress_long_run_min_interval": int(cfg.progress.long_run_min_interval),
@@ -1336,7 +1420,13 @@ def add_ppo_config_override_arguments(parser: argparse.ArgumentParser) -> None:
 
     parser.add_argument(
         "--run-mode",
-        choices=("local_debug", "cloud_smoke", "cloud_final"),
+        choices=(
+            "local_debug",
+            "cloud_smoke",
+            "cloud_final",
+            "cloud_final_1m",
+            "cloud_final_5m",
+        ),
         default=None,
         help="Override PPOConfig.run_mode.",
     )

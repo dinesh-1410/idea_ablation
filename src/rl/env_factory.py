@@ -513,6 +513,7 @@ def make_env(
     use_frame_stack: Optional[bool] = None,
     use_action_logging: Optional[bool] = None,
     log_dir: Optional[Union[str, Path]] = None,
+    pair_list_override: Optional[Sequence[Mapping[str, Any]]] = None,
 ) -> Callable[[], gym.Env]:
     """Return an SB3-compatible thunk that builds one Gymnasium env on call.
 
@@ -552,6 +553,12 @@ def make_env(
     log_dir
         Experiment log directory; per-rank action / episode-summary CSVs
         land under ``log_dir / config.logging.action_log_subdir``.
+    pair_list_override
+        When set, skip loading the on-disk patient-day pair JSON for this
+        split and instead feed these pairs to :class:`PatientDayAssigner` in
+        stored order (intended for deterministic final eval with exactly 100
+        curated pairs). Patient and meal-day JSON indices are still loaded so
+        the wrapper can resolve ids to parameters/schedules.
 
     Wrapper order
     -------------
@@ -591,11 +598,22 @@ def make_env(
         else bool(use_action_logging)
     )
     captured_log_dir: Optional[Path] = Path(log_dir) if log_dir is not None else None
+    captured_pair_override: Optional[List[Mapping[str, Any]]] = (
+        [dict(p) for p in pair_list_override]
+        if pair_list_override is not None
+        else None
+    )
 
     def _init() -> gym.Env:
-        pairs, patient_index, meal_day_index = _load_split_indices(
-            config, captured_split
-        )
+        if captured_pair_override is not None:
+            _, patient_index, meal_day_index = _load_split_indices(
+                config, captured_split
+            )
+            pairs: List[Dict[str, Any]] = [dict(p) for p in captured_pair_override]
+        else:
+            pairs, patient_index, meal_day_index = _load_split_indices(
+                config, captured_split
+            )
 
         assigner = PatientDayAssigner(
             pairs=list(pairs),

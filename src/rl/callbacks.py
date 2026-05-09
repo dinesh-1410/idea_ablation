@@ -458,11 +458,13 @@ _VALIDATION_HISTORY_FIELDS: Sequence[str] = (
     "num_timesteps",
     "timestamp_utc",
     "validation_score",
+    "best_checkpoint_updates_enabled",
     "min_best_checkpoint_timestep",
     "eligible_for_best_checkpoint",
     "is_best_validation_model",
     "best_validation_score_so_far",
     "best_validation_model_path",
+    "best_update_skipped_reason",
     *DEFAULT_AGGREGATE_KEYS,
 )
 
@@ -517,6 +519,8 @@ def write_validation_run_artifacts(
     eligible_for_best_checkpoint: bool = True,
     is_best_validation_model: Optional[bool] = None,
     best_validation_model_path: str = "",
+    best_checkpoint_updates_enabled: bool = True,
+    best_update_skipped_reason: str = "",
 ) -> Dict[str, Path]:
     """Write per-run JSON (rows + aggregate) and CSV (per-episode rows)."""
     vdir = Path(validation_dir)
@@ -536,8 +540,12 @@ def write_validation_run_artifacts(
         "score_mode": str(score_mode),
         "is_best": bool(ib),
         "is_best_validation_model": bool(ib),
+        "best_checkpoint_updates_enabled": bool(
+            best_checkpoint_updates_enabled
+        ),
         "min_best_checkpoint_timestep": int(min_best_checkpoint_timestep),
         "eligible_for_best_checkpoint": bool(eligible_for_best_checkpoint),
+        "best_update_skipped_reason": str(best_update_skipped_reason),
         "best_validation_score_so_far": _json_safe(best_score),
         "best_validation_model_path": str(best_validation_model_path),
         "n_episodes": int(len(rows)),
@@ -632,6 +640,8 @@ class ValidationOutcome:
     csv_path: Optional[Path] = None
     eligible_for_best_checkpoint: bool = True
     is_best_validation_model: bool = False
+    best_checkpoint_updates_enabled: bool = True
+    best_update_skipped_reason: str = ""
 
 
 def _resolve_validation_episode_count(
@@ -1509,7 +1519,21 @@ def _make_validation_callback_class() -> Any:
             min_eligible = int(
                 self._config.effective_min_best_checkpoint_timestep()
             )
-            eligible = int(num_timesteps) >= min_eligible
+            best_updates_enabled = bool(
+                self._config.validation.best_checkpoint_updates_enabled
+            )
+            ts_reached_warmup = int(num_timesteps) >= min_eligible
+            eligible = bool(best_updates_enabled and ts_reached_warmup)
+            if not best_updates_enabled:
+                best_update_skipped_reason = (
+                    "best_validation_model updates disabled for this run"
+                )
+            elif not ts_reached_warmup:
+                best_update_skipped_reason = (
+                    "before min_best_checkpoint_timestep"
+                )
+            else:
+                best_update_skipped_reason = ""
             improved = False
             if eligible:
                 improved = self._update_best_if_improved(score)
@@ -1545,12 +1569,15 @@ def _make_validation_callback_class() -> Any:
                 eligible_for_best_checkpoint=eligible,
                 is_best_validation_model=is_best_validation_model,
                 best_validation_model_path=best_path_for_artifacts,
+                best_checkpoint_updates_enabled=best_updates_enabled,
+                best_update_skipped_reason=best_update_skipped_reason,
             )
 
             history_row: Dict[str, Any] = {
                 "num_timesteps": int(num_timesteps),
                 "timestamp_utc": datetime.now(timezone.utc).isoformat(),
                 "validation_score": float(score),
+                "best_checkpoint_updates_enabled": int(best_updates_enabled),
                 "min_best_checkpoint_timestep": min_eligible,
                 "eligible_for_best_checkpoint": int(eligible),
                 "is_best_validation_model": int(is_best_validation_model),
@@ -1560,6 +1587,7 @@ def _make_validation_callback_class() -> Any:
                     else ""
                 ),
                 "best_validation_model_path": best_path_for_artifacts,
+                "best_update_skipped_reason": best_update_skipped_reason,
             }
             for key in DEFAULT_AGGREGATE_KEYS:
                 history_row[key] = aggregate.get(key)
@@ -1579,9 +1607,130 @@ def _make_validation_callback_class() -> Any:
                 csv_path=artifacts.get("csv"),
                 eligible_for_best_checkpoint=bool(eligible),
                 is_best_validation_model=is_best_validation_model,
+                best_checkpoint_updates_enabled=best_updates_enabled,
+                best_update_skipped_reason=best_update_skipped_reason,
+            )
+            self._record_validation_to_tensorboard(
+                num_timesteps=int(num_timesteps),
+                aggregate=aggregate,
+                score=float(score),
+                eligible_for_best_checkpoint=bool(eligible),
+                is_best_validation_model=bool(is_best_validation_model),
+                best_checkpoint_updates_enabled=bool(best_updates_enabled),
+                min_best_checkpoint_timestep=int(min_eligible),
             )
             self._announce_finish(outcome, n_episodes)
             return outcome
+
+        def _record_validation_to_tensorboard(
+            self,
+            *,
+            num_timesteps: int,
+            aggregate: Mapping[str, Any],
+            score: float,
+            eligible_for_best_checkpoint: bool,
+            is_best_validation_model: bool,
+            best_checkpoint_updates_enabled: bool,
+            min_best_checkpoint_timestep: int,
+        ) -> None:
+            """Push validation scalars onto the SB3 logger so TensorBoard
+            picks them up.
+
+            SB3's logger is created lazily after the first ``learn`` call
+            (it can be ``None`` outside of a real training loop, e.g. in
+            unit tests). When unavailable, this method is a no-op.
+            """
+            sb3_logger = getattr(self, "logger", None)
+            if sb3_logger is None or not hasattr(sb3_logger, "record"):
+                return
+            try:
+                sb3_logger.record("validation/score", float(score))
+                sb3_logger.record(
+                    "validation/eligible_for_best_checkpoint",
+                    int(bool(eligible_for_best_checkpoint)),
+                )
+                sb3_logger.record(
+                    "validation/is_best",
+                    int(bool(is_best_validation_model)),
+                )
+                sb3_logger.record(
+                    "validation/best_checkpoint_updates_enabled",
+                    int(bool(best_checkpoint_updates_enabled)),
+                )
+                sb3_logger.record(
+                    "validation/min_best_checkpoint_timestep",
+                    int(min_best_checkpoint_timestep),
+                )
+                for tb_key, agg_key in (
+                    ("validation/mean_TIR_70_180", "mean_TIR_70_180"),
+                    ("validation/mean_TIR_70_250", "mean_TIR_70_250"),
+                    ("validation/mean_TBR_70", "mean_TBR_70"),
+                    ("validation/mean_TBR_54", "mean_TBR_54"),
+                    ("validation/mean_TAR_180", "mean_TAR_180"),
+                    ("validation/mean_TAR_250", "mean_TAR_250"),
+                    ("validation/mean_glucose", "mean_glucose"),
+                    ("validation/mean_glucose_cv", "mean_glucose_cv"),
+                    ("validation/mean_episode_reward", "mean_episode_reward"),
+                    ("validation/failure_rate", "failure_rate"),
+                    ("validation/failure_rate_percent", "failure_rate_percent"),
+                    ("validation/mean_total_insulin", "mean_total_insulin"),
+                    (
+                        "validation/mean_shield_intervention_rate",
+                        "mean_shield_intervention_rate",
+                    ),
+                    (
+                        "validation/reward_glucose_risk_total",
+                        "mean_glucose_risk_penalty_total",
+                    ),
+                    (
+                        "validation/reward_hypo_penalty_total",
+                        "mean_hypo_threshold_penalty_total",
+                    ),
+                    (
+                        "validation/reward_severe_hypo_penalty_total",
+                        "mean_severe_hypo_penalty_total",
+                    ),
+                    (
+                        "validation/reward_hyper_180_penalty_total",
+                        "mean_hyperglycemia_180_penalty_total",
+                    ),
+                    (
+                        "validation/reward_hyper_250_penalty_total",
+                        "mean_hyperglycemia_250_penalty_total",
+                    ),
+                    (
+                        "validation/reward_insulin_penalty_total",
+                        "mean_insulin_excess_penalty_total",
+                    ),
+                    (
+                        "validation/reward_action_change_penalty_total",
+                        "mean_action_change_penalty_total",
+                    ),
+                    (
+                        "validation/reward_iob_penalty_total",
+                        "mean_iob_penalty_total",
+                    ),
+                    (
+                        "validation/reward_terminal_penalty_total",
+                        "mean_terminal_penalty_total",
+                    ),
+                ):
+                    raw = aggregate.get(agg_key)
+                    if raw is None:
+                        continue
+                    try:
+                        val = float(raw)
+                    except (TypeError, ValueError):
+                        continue
+                    if not math.isfinite(val):
+                        continue
+                    sb3_logger.record(tb_key, val)
+            except Exception:  # pragma: no cover - defensive (logger quirks)
+                logger.warning(
+                    "rl.callbacks: failed to push validation scalars to "
+                    "TensorBoard; continuing.",
+                    exc_info=True,
+                )
 
         def _update_best_if_improved(self, score: float) -> bool:
             mode = str(self._config.validation.score_mode).lower()
@@ -1703,7 +1852,12 @@ def _make_validation_callback_class() -> Any:
             min_eligible = int(
                 self._config.effective_min_best_checkpoint_timestep()
             )
-            if not outcome.eligible_for_best_checkpoint:
+            if not outcome.best_checkpoint_updates_enabled:
+                self._emit(
+                    "[VAL] Best-model update disabled for this "
+                    f"{self._config.run_mode} run."
+                )
+            elif not outcome.eligible_for_best_checkpoint:
                 self._emit(
                     f"[VAL] Not eligible for best-checkpoint selection until "
                     f"{min_eligible:,} steps."

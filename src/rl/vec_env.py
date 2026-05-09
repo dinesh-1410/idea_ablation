@@ -393,7 +393,12 @@ def debug_check_local_dummy_vec_env(
 # -----------------------------------------------------------------------------
 
 
-_CLOUD_RUN_MODES: Tuple[str, ...] = ("cloud_smoke", "cloud_final")
+_CLOUD_RUN_MODES: Tuple[str, ...] = (
+    "cloud_smoke",
+    "cloud_final",
+    "cloud_final_1m",
+    "cloud_final_5m",
+)
 
 
 @dataclass(frozen=True)

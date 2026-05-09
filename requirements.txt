@@ -20,6 +20,9 @@ tensorboard
 # Testing
 pytest
 
+# Final evaluation PDF reports (ReportLab; pure Python / Colab-friendly)
+reportlab
+
 # Notebooks
 jupyter
 ipykernel
