@@ -1,0 +1,63 @@
+[TRAIN] Starting run: target=100,000 steps | run_mode=cloud_smoke | n_envs=None | n_steps=None | interval=25,000
+[CKPT] Saved latest checkpoint at 20,000 steps: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 20,000 steps: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/checkpoint_step_000020000.zip
+[VAL] Started validation at 20,000 steps on 10 episodes.
+[VAL] Finished at timestep 20,000: score=-80.458 | TIR70-180=41.1% | TBR<70=6.8% | TBR<54=0.0% | TAR>250=35.8% | failures=9/10 episodes (90.0%)
+[VAL] episode_end_summary counts: {'glucose_above_450': 9, 'time_limit_truncation': 1}
+[VAL] Not eligible for best-checkpoint selection until 30,000 steps.
+[TRAIN] 25,000 / 100,000 steps (25.0%) | elapsed 00:00:25 | 982.8 steps/s | n_envs=None | n_steps=None | latest_ckpt=latest_model.zip | val_score=-80.458
+[CKPT] Saved latest checkpoint at 40,000 steps: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 40,000 steps: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/checkpoint_step_000040000.zip
+[VAL] Started validation at 40,000 steps on 10 episodes.
+[VAL] Finished at timestep 40,000: score=-80.458 | TIR70-180=41.1% | TBR<70=6.8% | TBR<54=0.0% | TAR>250=35.8% | failures=9/10 episodes (90.0%)
+[VAL] episode_end_summary counts: {'glucose_above_450': 9, 'time_limit_truncation': 1}
+[BEST] New eligible best validation model saved: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/best_validation_model.zip
+[TRAIN] 50,000 / 100,000 steps (50.0%) | elapsed 00:00:50 | 995.3 steps/s | n_envs=None | n_steps=None | latest_ckpt=latest_model.zip | val_score=-80.458 | best_val_score=-80.458
+[CKPT] Saved latest checkpoint at 60,000 steps: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 60,000 steps: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/checkpoint_step_000060000.zip
+[VAL] Started validation at 60,000 steps on 10 episodes.
+[VAL] Finished at timestep 60,000: score=-80.458 | TIR70-180=41.1% | TBR<70=6.8% | TBR<54=0.0% | TAR>250=35.8% | failures=9/10 episodes (90.0%)
+[VAL] episode_end_summary counts: {'glucose_above_450': 9, 'time_limit_truncation': 1}
+[VAL] No new best model. Current score=-80.458, best eligible score=-80.458.
+[TRAIN] 75,000 / 100,000 steps (75.0%) | elapsed 00:01:14 | 1010.9 steps/s | n_envs=None | n_steps=None | latest_ckpt=latest_model.zip | val_score=-80.458 | best_val_score=-80.458
+[CKPT] Saved latest checkpoint at 80,000 steps: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 80,000 steps: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/checkpoint_step_000080000.zip
+[VAL] Started validation at 80,000 steps on 10 episodes.
+[VAL] Finished at timestep 80,000: score=-80.458 | TIR70-180=41.1% | TBR<70=6.8% | TBR<54=0.0% | TAR>250=35.8% | failures=9/10 episodes (90.0%)
+[VAL] episode_end_summary counts: {'glucose_above_450': 9, 'time_limit_truncation': 1}
+[VAL] No new best model. Current score=-80.458, best eligible score=-80.458.
+[TRAIN] 100,000 / 100,000 steps (100.0%) | elapsed 00:01:38 | 1017.1 steps/s | n_envs=None | n_steps=None | latest_ckpt=latest_model.zip | val_score=-80.458 | best_val_score=-80.458
+[CKPT] Saved latest checkpoint at 100,000 steps: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 100,000 steps: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/checkpoint_step_000100000.zip
+[VAL] Started validation at 100,000 steps on 10 episodes.
+[VAL] Finished at timestep 100,000: score=-154.822 | TIR70-180=40.9% | TBR<70=27.4% | TBR<54=6.1% | TAR>250=20.3% | failures=10/10 episodes (100.0%)
+[VAL] episode_end_summary counts: {'glucose_above_450': 6, 'prolonged_below_54': 4}
+[VAL] No new best model. Current score=-154.822, best eligible score=-80.458.
+[CKPT] Saved latest checkpoint at 120,000 steps: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 120,000 steps: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/checkpoint_step_000120000.zip
+[VAL] Started validation at 120,000 steps on 10 episodes.
+[VAL] Finished at timestep 120,000: score=-154.822 | TIR70-180=40.9% | TBR<70=27.4% | TBR<54=6.1% | TAR>250=20.3% | failures=10/10 episodes (100.0%)
+[VAL] episode_end_summary counts: {'glucose_above_450': 6, 'prolonged_below_54': 4}
+[VAL] No new best model. Current score=-154.822, best eligible score=-80.458.
+[TRAIN] 125,000 / 100,000 steps (125.0%) | elapsed 00:02:03 | 1015.2 steps/s | n_envs=None | n_steps=None | latest_ckpt=latest_model.zip | val_score=-154.822 | best_val_score=-80.458
+[CKPT] Saved latest checkpoint at 140,000 steps: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 140,000 steps: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/checkpoint_step_000140000.zip
+[VAL] Started validation at 140,000 steps on 10 episodes.
+[VAL] Finished at timestep 140,000: score=-154.822 | TIR70-180=40.9% | TBR<70=27.4% | TBR<54=6.1% | TAR>250=20.3% | failures=10/10 episodes (100.0%)
+[VAL] episode_end_summary counts: {'glucose_above_450': 6, 'prolonged_below_54': 4}
+[VAL] No new best model. Current score=-154.822, best eligible score=-80.458.
+[TRAIN] 150,000 / 100,000 steps (150.0%) | elapsed 00:02:25 | 1031.1 steps/s | n_envs=None | n_steps=None | latest_ckpt=latest_model.zip | val_score=-154.822 | best_val_score=-80.458
+[CKPT] Saved latest checkpoint at 160,000 steps: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 160,000 steps: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/checkpoint_step_000160000.zip
+[VAL] Started validation at 160,000 steps on 10 episodes.
+[VAL] Finished at timestep 160,000: score=-154.822 | TIR70-180=40.9% | TBR<70=27.4% | TBR<54=6.1% | TAR>250=20.3% | failures=10/10 episodes (100.0%)
+[VAL] episode_end_summary counts: {'glucose_above_450': 6, 'prolonged_below_54': 4}
+[VAL] No new best model. Current score=-154.822, best eligible score=-80.458.
+[TRAIN] 175,000 / 100,000 steps (175.0%) | elapsed 00:02:47 | 1045.3 steps/s | n_envs=None | n_steps=None | latest_ckpt=latest_model.zip | val_score=-154.822 | best_val_score=-80.458
+[CKPT] Saved latest checkpoint at 180,000 steps: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 180,000 steps: /content/IDeA/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_050507/checkpoints/checkpoint_step_000180000.zip
+[VAL] Started validation at 180,000 steps on 10 episodes.
+[VAL] Finished at timestep 180,000: score=-154.822 | TIR70-180=40.9% | TBR<70=27.4% | TBR<54=6.1% | TAR>250=20.3% | failures=10/10 episodes (100.0%)
+[VAL] episode_end_summary counts: {'glucose_above_450': 6, 'prolonged_below_54': 4}
+[VAL] No new best model. Current score=-154.822, best eligible score=-80.458.
+[TRAIN] Finished: 196,608 steps in 00:03:06.
