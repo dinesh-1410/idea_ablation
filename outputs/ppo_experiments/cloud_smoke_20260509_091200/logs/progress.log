@@ -1,0 +1,57 @@
+[TRAIN] Starting run: target=122,880 steps | run_mode=cloud_smoke | n_envs=8 | n_steps=3072 | interval=25,000
+[CKPT] Saved latest checkpoint at 20,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 20,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/checkpoints/checkpoint_step_000020000.zip
+[TIMER] checkpoint at 20,000 took 0.055s
+[VAL] Started validation at 20,000 steps on 10 episodes.
+[TIMER] validation at 20,000 took 2.705s (10 episodes)
+[TIMER] TensorBoard validation scalars at 20,000 took 0.000s
+[VAL] Finished at timestep 20,000: score=-73.408 | TIR70-180=36.5% | TBR<70=0.0% | TBR<54=0.0% | TAR>250=39.9% | failures=9/10 episodes (90.0%)
+[VAL] episode_end_summary counts: {'glucose_above_450': 9, 'time_limit_truncation': 1}
+[VAL] Not eligible for best-checkpoint selection until 30,000 steps.
+[CKPT] Saved latest checkpoint at 40,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 40,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/checkpoints/checkpoint_step_000040000.zip
+[TIMER] checkpoint at 40,000 took 0.099s
+[VAL] Started validation at 40,000 steps on 10 episodes.
+[TIMER] validation at 40,000 took 7.544s (10 episodes)
+[TIMER] TensorBoard validation scalars at 40,000 took 0.000s
+[VAL] Finished at timestep 40,000: score=-32.741 | TIR70-180=34.1% | TBR<70=8.9% | TBR<54=1.0% | TAR>250=28.3% | failures=3/10 episodes (30.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 7, 'glucose_above_450': 2, 'prolonged_below_54': 1}
+[BEST] New eligible best validation model saved: /content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/checkpoints/best_validation_model.zip
+[CKPT] Saved latest checkpoint at 60,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 60,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/checkpoints/checkpoint_step_000060000.zip
+[TIMER] checkpoint at 60,000 took 0.096s
+[VAL] Started validation at 60,000 steps on 10 episodes.
+[TIMER] validation at 60,000 took 8.148s (10 episodes)
+[TIMER] TensorBoard validation scalars at 60,000 took 0.000s
+[VAL] Finished at timestep 60,000: score=-12.708 | TIR70-180=31.3% | TBR<70=3.1% | TBR<54=0.0% | TAR>250=35.8% | failures=2/10 episodes (20.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 8, 'glucose_above_450': 2}
+[BEST] New eligible best validation model saved: /content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/checkpoints/best_validation_model.zip
+[CKPT] Saved latest checkpoint at 80,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 80,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/checkpoints/checkpoint_step_000080000.zip
+[TIMER] checkpoint at 80,000 took 0.096s
+[VAL] Started validation at 80,000 steps on 10 episodes.
+[TIMER] validation at 80,000 took 8.374s (10 episodes)
+[TIMER] TensorBoard validation scalars at 80,000 took 0.000s
+[VAL] Finished at timestep 80,000: score=14.833 | TIR70-180=43.5% | TBR<70=3.7% | TBR<54=0.3% | TAR>250=20.0% | failures=1/10 episodes (10.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 9, 'prolonged_below_54': 1}
+[BEST] New eligible best validation model saved: /content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/checkpoints/best_validation_model.zip
+[PROGRESS] Completed 100,000 timesteps | elapsed 00:01:58 | speed 844 steps/s | n_envs=8 | n_steps=3072
+[CKPT] Saved latest checkpoint at 100,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 100,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/checkpoints/checkpoint_step_000100000.zip
+[TIMER] checkpoint at 100,000 took 0.099s
+[VAL] Started validation at 100,000 steps on 10 episodes.
+[TIMER] validation at 100,000 took 8.174s (10 episodes)
+[TIMER] TensorBoard validation scalars at 100,000 took 0.000s
+[VAL] Finished at timestep 100,000: score=20.488 | TIR70-180=56.2% | TBR<70=2.9% | TBR<54=0.5% | TAR>250=14.7% | failures=2/10 episodes (20.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 8, 'prolonged_below_54': 2}
+[BEST] New eligible best validation model saved: /content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/checkpoints/best_validation_model.zip
+[CKPT] Saved latest checkpoint at 120,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 120,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/checkpoints/checkpoint_step_000120000.zip
+[TIMER] checkpoint at 120,000 took 0.097s
+[VAL] Started validation at 120,000 steps on 10 episodes.
+[TIMER] validation at 120,000 took 8.142s (10 episodes)
+[TIMER] TensorBoard validation scalars at 120,000 took 0.000s
+[VAL] Finished at timestep 120,000: score=20.488 | TIR70-180=56.2% | TBR<70=2.9% | TBR<54=0.5% | TAR>250=14.7% | failures=2/10 episodes (20.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 8, 'prolonged_below_54': 2}
+[VAL] No new best model. Current score=20.488, best eligible score=20.488.
+[TRAIN] Finished: 122,880 steps in 00:02:35.

@@ -1,0 +1,48 @@
+{
+  "timestep": 100000,
+  "num_timesteps": 100000,
+  "validation_score": 20.488066024141325,
+  "min_best_checkpoint_timestep": 30000,
+  "eligible_for_best_checkpoint": true,
+  "best_validation_score_so_far": 20.488066024141325,
+  "model_path": "/content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/checkpoints/best_validation_model.zip",
+  "aggregate_metrics": {
+    "n_episodes": 10,
+    "mean_TIR_70_180": 56.1880361441698,
+    "mean_TIR_70_250": 82.44227443800224,
+    "mean_TBR_70": 2.8670468416234356,
+    "mean_TBR_54": 0.5241074153188892,
+    "mean_TAR_180": 40.94491701420676,
+    "mean_TAR_250": 14.690678720374327,
+    "mean_glucose": 171.5297111727598,
+    "mean_glucose_cv": 36.09039454106784,
+    "mean_total_insulin": 19.297555788227545,
+    "mean_basal_insulin_u": 6.520165278244019,
+    "mean_micro_bolus_insulin_u": 12.777390509983524,
+    "mean_shield_intervention_rate": 0.0,
+    "failure_count": 2,
+    "failure_rate": 0.2,
+    "failure_rate_percent": 20.0,
+    "mean_episode_reward": -118.66285840552864,
+    "mean_terminal_penalty_total": 40.0,
+    "mean_glucose_risk_penalty_total": 27.991170754825937,
+    "mean_hypo_threshold_penalty_total": 12.70858411872089,
+    "mean_severe_hypo_penalty_total": 5.457566764543799,
+    "mean_hyperglycemia_180_penalty_total": 11.751045774335163,
+    "mean_hyperglycemia_250_penalty_total": 20.488556462737296,
+    "mean_insulin_excess_penalty_total": 0.26514433346389255,
+    "mean_action_change_penalty_total": 0.0007901969016595187,
+    "mean_iob_penalty_total": 0.0,
+    "termination_reason_counts": {
+      "time_limit_truncation": 8,
+      "prolonged_below_54": 2
+    },
+    "last_failure_reason_counts": {
+      "(none)": 8,
+      "prolonged_below_54": 2
+    }
+  },
+  "timestamp_utc": "2026-05-09T09:14:22.629773+00:00",
+  "config_snapshot_path": "/content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/config_snapshots/ppo_config_snapshot.json",
+  "validation_history_path": "/content/IDeA/outputs/ppo_experiments/cloud_smoke_20260509_091200/validation/validation_history.csv"
+}
