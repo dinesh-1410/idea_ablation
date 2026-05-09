@@ -1,0 +1,49 @@
+[TIMER] env construction took 9.185s (SubprocVecEnv, n_envs=8, n_steps=3072)
+[TRAIN] Starting run: target=1,007,616 steps | run_mode=cloud_final_1m | n_envs=8 | n_steps=3072 | interval=250,000
+[PROGRESS] Completed 100,000 timesteps | elapsed 00:01:18 | speed 1270 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 200,000 timesteps | elapsed 00:02:35 | speed 1290 steps/s | n_envs=8 | n_steps=3072
+[CKPT] Saved latest checkpoint at 250,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_1m_20260509_105020/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 250,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_1m_20260509_105020/checkpoints/checkpoint_step_000250000.zip
+[TIMER] checkpoint at 250,000 took 0.098s
+[VAL] Started validation at 250,000 steps on 10 episodes.
+[TIMER] validation at 250,000 took 4.437s (10 episodes)
+[TIMER] TensorBoard validation scalars at 250,000 took 0.000s
+[VAL] Finished at timestep 250,000: score=-80.598 | TIR70-180=32.1% | TBR<70=0.0% | TBR<54=0.0% | TAR>250=45.4% | failures=9/10 episodes (90.0%)
+[VAL] episode_end_summary counts: {'glucose_above_450': 9, 'time_limit_truncation': 1}
+[VAL] Best-model update disabled for this cloud_final_1m run.
+[PROGRESS] Completed 300,000 timesteps | elapsed 00:03:55 | speed 1273 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 400,000 timesteps | elapsed 00:05:12 | speed 1280 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 500,000 timesteps | elapsed 00:06:27 | speed 1289 steps/s | n_envs=8 | n_steps=3072
+[CKPT] Saved latest checkpoint at 500,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_1m_20260509_105020/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 500,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_1m_20260509_105020/checkpoints/checkpoint_step_000500000.zip
+[TIMER] checkpoint at 500,000 took 0.098s
+[VAL] Started validation at 500,000 steps on 10 episodes.
+[TIMER] validation at 500,000 took 7.461s (10 episodes)
+[TIMER] TensorBoard validation scalars at 500,000 took 0.000s
+[VAL] Finished at timestep 500,000: score=20.836 | TIR70-180=45.2% | TBR<70=0.0% | TBR<54=0.0% | TAR>250=28.7% | failures=1/10 episodes (10.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 9, 'glucose_above_450': 1}
+[VAL] Best-model update disabled for this cloud_final_1m run.
+[PROGRESS] Completed 600,000 timesteps | elapsed 00:07:51 | speed 1273 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 700,000 timesteps | elapsed 00:09:07 | speed 1279 steps/s | n_envs=8 | n_steps=3072
+[CKPT] Saved latest checkpoint at 750,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_1m_20260509_105020/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 750,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_1m_20260509_105020/checkpoints/checkpoint_step_000750000.zip
+[TIMER] checkpoint at 750,000 took 0.103s
+[VAL] Started validation at 750,000 steps on 10 episodes.
+[TIMER] validation at 750,000 took 7.498s (10 episodes)
+[TIMER] TensorBoard validation scalars at 750,000 took 0.000s
+[VAL] Finished at timestep 750,000: score=38.199 | TIR70-180=57.9% | TBR<70=0.0% | TBR<54=0.0% | TAR>250=19.3% | failures=1/10 episodes (10.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 9, 'glucose_above_450': 1}
+[VAL] Best-model update disabled for this cloud_final_1m run.
+[PROGRESS] Completed 800,000 timesteps | elapsed 00:10:30 | speed 1269 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 900,000 timesteps | elapsed 00:11:46 | speed 1274 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 1,000,000 timesteps | elapsed 00:13:01 | speed 1279 steps/s | n_envs=8 | n_steps=3072
+[CKPT] Saved latest checkpoint at 1,000,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_1m_20260509_105020/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 1,000,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_1m_20260509_105020/checkpoints/checkpoint_step_001000000.zip
+[TIMER] checkpoint at 1,000,000 took 0.100s
+[VAL] Started validation at 1,000,000 steps on 10 episodes.
+[TIMER] validation at 1,000,000 took 7.510s (10 episodes)
+[TIMER] TensorBoard validation scalars at 1,000,000 took 0.000s
+[VAL] Finished at timestep 1,000,000: score=57.535 | TIR70-180=63.6% | TBR<70=0.0% | TBR<54=0.0% | TAR>250=12.1% | failures=0/10 episodes (0.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 10}
+[VAL] Best-model update disabled for this cloud_final_1m run.
+[TRAIN] Finished: 1,007,616 steps in 00:13:14.
