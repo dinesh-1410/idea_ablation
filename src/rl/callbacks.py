@@ -75,6 +75,15 @@ from src.rl.validation import (
     run_validation_episode,
 )
 
+
+def _ppo_model_save_pickling_safe(model: Any, path: Union[str, Path]) -> None:
+    """``model.save`` while temporarily dropping custom PPO ``train`` wrappers."""
+    from src.rl.ppo_trainer import swap_ppo_train_for_stable_pickling
+
+    with swap_ppo_train_for_stable_pickling(model):
+        model.save(str(path), exclude=["train"])
+
+
 __all__ = [
     "CheckpointPaths",
     "NumericalEmergencyStopCallback",
@@ -478,10 +487,7 @@ def write_resume_metadata(
             "ent_coef": float(config.hyperparams.ent_coef),
             "vf_coef": float(config.hyperparams.vf_coef),
             "max_grad_norm": float(config.hyperparams.max_grad_norm),
-            "target_kl": (
-                None if config.hyperparams.target_kl is None
-                else float(config.hyperparams.target_kl)
-            ),
+            "target_kl": float(config.hyperparams.target_kl),
             "batch_size": int(config.hyperparams.batch_size),
             "n_epochs": int(config.hyperparams.n_epochs),
             "rollout_total_batch_size": int(
@@ -1140,7 +1146,7 @@ def _make_numerical_emergency_callback_class() -> Any:
             )
             target = self._paths.checkpoint_dir / filename
             try:
-                self.model.save(str(target.with_suffix("")))
+                _ppo_model_save_pickling_safe(self.model, target.with_suffix(""))
                 if not target.is_file():
                     appended = target.with_suffix(".zip")
                     if appended.is_file():
@@ -1522,7 +1528,7 @@ def _make_checkpoint_callback_class() -> Any:
             saved_paths: List[Path] = []
             if bool(self._config.checkpoint.save_latest_checkpoint):
                 latest = self._paths.latest_model_path
-                self.model.save(str(latest.with_suffix("")))
+                _ppo_model_save_pickling_safe(self.model, latest.with_suffix(""))
                 if not latest.is_file():
                     # SB3 appends '.zip' if the path has no suffix.
                     appended = latest.with_suffix(".zip")
@@ -1538,7 +1544,7 @@ def _make_checkpoint_callback_class() -> Any:
             if bool(self._config.checkpoint.save_numbered_checkpoints):
                 fname = format_checkpoint_step_filename(num_timesteps)
                 numbered = self._paths.checkpoint_dir / fname
-                self.model.save(str(numbered.with_suffix("")))
+                _ppo_model_save_pickling_safe(self.model, numbered.with_suffix(""))
                 if not numbered.is_file():
                     appended = numbered.with_suffix(".zip")
                     if appended.is_file():
@@ -2026,7 +2032,7 @@ def _make_validation_callback_class() -> Any:
                     "cloud_final_1m (diagnostic run must not mutate best checkpoint)."
                 )
             best = self._paths.best_model_path
-            self.model.save(str(best.with_suffix("")))
+            _ppo_model_save_pickling_safe(self.model, best.with_suffix(""))
             if not best.is_file():
                 appended = best.with_suffix(".zip")
                 if appended.is_file():

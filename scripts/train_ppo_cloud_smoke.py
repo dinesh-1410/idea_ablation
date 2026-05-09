@@ -54,6 +54,7 @@ from src.rl.ppo_config import (  # noqa: E402
     PPOConfig,
     ceil_timesteps_to_rollout_multiple,
     create_experiment_layout,
+    print_resolved_ppo_training_hyperparameters,
     save_ppo_config_snapshot,
     validate_ppo_config,
 )
@@ -358,6 +359,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         validate_ppo_config(cfg)
         save_ppo_config_snapshot(cfg, paths.config_snapshot_path)
 
+        print_resolved_ppo_training_hyperparameters(cfg)
+
         print(
             "[CLOUD SMOKE] "
             f"requested_total_timesteps={requested_total_timesteps:,} "
@@ -526,6 +529,21 @@ def main(argv: Optional[List[str]] = None) -> int:
     smoke_summary_path = (
         paths.experiment_root / "smoke_verification_summary.json"
     )
+    run_extra: Dict[str, Any] = {}
+    if plan is not None:
+        run_extra["subproc_start_method"] = str(plan.subproc_start_method)
+        run_extra["candidates"] = list(plan.candidates)
+        run_extra["manual_n_envs_override"] = bool(plan.manual_override)
+    if trainer is not None:
+        run_extra["ppo_kl_early_stop_warning_count"] = int(
+            getattr(
+                trainer.model,
+                "_insulin_kl_early_stop_warnings_total",
+                0,
+            )
+            or 0
+        )
+
     run_summary = build_run_summary(
         cfg,
         paths=paths,
@@ -552,19 +570,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         smoke_verification_summary_path=smoke_summary_path,
         available_vcpus=(int(plan.available_cpus) if plan else None),
         usable_workers=(int(plan.usable_workers) if plan else None),
-        extra=(
-            {
-                "subproc_start_method": (
-                    str(plan.subproc_start_method) if plan else None
-                ),
-                "candidates": (list(plan.candidates) if plan else None),
-                "manual_n_envs_override": (
-                    bool(plan.manual_override) if plan else None
-                ),
-            }
-            if plan is not None
-            else None
-        ),
+        extra=(run_extra if run_extra else None),
         glucose_range_summary=glucose_range_summary,
     )
     save_run_summary(run_summary, paths.experiment_root)

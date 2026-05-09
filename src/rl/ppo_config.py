@@ -28,7 +28,7 @@ ROLLOUT_TOTAL_BATCH_SIZE: int = 24576
 # shape between local debug and cloud runs.
 LOCKED_POLICY_NET_ARCH: Tuple[int, ...] = (512, 512)
 LOCKED_VALUE_NET_ARCH: Tuple[int, ...] = (512, 512)
-LOCKED_BATCH_SIZE: int = 256
+LOCKED_BATCH_SIZE: int = 1024
 LOCKED_FRAME_STACK_LENGTH: int = 48
 LOCKED_BASE_OBS_DIM: int = 14
 LOCKED_STACKED_OBS_DIM: int = LOCKED_FRAME_STACK_LENGTH * LOCKED_BASE_OBS_DIM
@@ -380,16 +380,16 @@ class PPOArchitectureConfig:
 
 @dataclass
 class PPOHyperparameterConfig:
-    learning_rate: float = 3e-4
+    learning_rate: float = 1e-4
     gamma: float = 0.99
     gae_lambda: float = 0.95
-    clip_range: float = 0.2
+    clip_range: float = 0.15
     ent_coef: float = 0.005
     vf_coef: float = 0.5
     max_grad_norm: float = 0.5
-    target_kl: float = 0.03
-    batch_size: int = 256
-    n_epochs: int = 10
+    target_kl: float = 0.05
+    batch_size: int = 1024
+    n_epochs: int = 5
 
     rollout_total_batch_size: int = ROLLOUT_TOTAL_BATCH_SIZE
     local_n_envs: int = 2
@@ -561,7 +561,7 @@ class PPOConservativePolicyInitConfig:
     """
 
     use_conservative_policy_init: bool = True
-    initial_log_std: float = -3.5
+    initial_log_std: float = -2.0
 
 
 @dataclass
@@ -1086,7 +1086,7 @@ def validate_ppo_config(config: PPOConfig, *, strict: bool = True) -> None:
     - ``observation.frame_stack_length == 48``
     - ``observation.stacked_obs_dim == 672 == 48 * 14``
     - ``action.action_dim == 2``
-    - ``hyperparams.batch_size == 256``
+    - ``hyperparams.batch_size == 1024``
     - ``hyperparams.rollout_total_batch_size == 24576``
 
     Always-on consistency checks:
@@ -1101,7 +1101,7 @@ def validate_ppo_config(config: PPOConfig, *, strict: bool = True) -> None:
     - ``0 < gamma <= 1`` and ``0 < gae_lambda <= 1``
     - ``clip_range > 0``, ``max_grad_norm > 0``
     - ``ent_coef >= 0``, ``vf_coef >= 0``
-    - ``target_kl`` is ``None`` or strictly positive
+    - ``target_kl`` is strictly positive (KL early-stop limit always enabled)
     - ``n_epochs > 0``
     - action bounds are ``low <= high``
     """
@@ -1259,10 +1259,13 @@ def validate_ppo_config(config: PPOConfig, *, strict: bool = True) -> None:
         raise ValueError(f"ent_coef must be >= 0; got {hp.ent_coef}.")
     if float(hp.vf_coef) < 0.0:
         raise ValueError(f"vf_coef must be >= 0; got {hp.vf_coef}.")
-    if hp.target_kl is not None and float(hp.target_kl) <= 0.0:
+    if hp.target_kl is None:
         raise ValueError(
-            f"target_kl must be None or > 0; got {hp.target_kl}."
+            "hyperparams.target_kl must be a positive float (SB3 KL limit); "
+            "do not set target_kl=None."
         )
+    if float(hp.target_kl) <= 0.0:
+        raise ValueError(f"target_kl must be > 0; got {hp.target_kl}.")
 
     if float(act.basal_multiplier_low) > float(act.basal_multiplier_high):
         raise ValueError(
@@ -1280,6 +1283,45 @@ def validate_ppo_config(config: PPOConfig, *, strict: bool = True) -> None:
             "effective_min_best_checkpoint_timestep must be >= 0; got "
             f"{config.effective_min_best_checkpoint_timestep()}."
         )
+
+
+# -----------------------------------------------------------------------------
+# Resolved PPO kwargs banner (matches SB3 constructor inputs)
+# -----------------------------------------------------------------------------
+
+
+def print_resolved_ppo_training_hyperparameters(config: PPOConfig) -> None:
+    """Print PPO knobs that ``build_ppo_model`` forwards to Stable-Baselines3.
+
+    Intended for training/smoke entrypoints **after** the config is fully
+    resolved (CLI overrides applied) and :func:`validate_ppo_config` has been
+    run. Mirrors :func:`src.rl.ppo_trainer.build_ppo_policy_kwargs` for
+    ``policy_kwargs`` / ``log_std_init``.
+    """
+    from src.rl.ppo_trainer import build_ppo_policy_kwargs
+
+    hp = config.hyperparams
+    pk = build_ppo_policy_kwargs(config)
+    log_std = float(
+        pk.get("log_std_init", config.initial_policy.initial_log_std)
+    )
+    banner = (
+        "=" * 72,
+        "RESOLVED PPO TRAINING HYPERPARAMETERS (central config → SB3)",
+        "=" * 72,
+        f"learning_rate : {float(hp.learning_rate)}",
+        f"clip_range    : {float(hp.clip_range)}",
+        f"n_epochs      : {int(hp.n_epochs)}",
+        f"batch_size    : {int(hp.batch_size)}",
+        f"target_kl     : {float(hp.target_kl)}",
+        f"max_grad_norm : {float(hp.max_grad_norm)}",
+        f"ent_coef      : {float(hp.ent_coef)}",
+        f"vf_coef       : {float(hp.vf_coef)}",
+        f"log_std_init  : {log_std}",
+        "policy_kwargs : " + json.dumps(pk, indent=2, sort_keys=False, default=str),
+        "=" * 72,
+    )
+    print("\n".join(banner), flush=True)
 
 
 # -----------------------------------------------------------------------------
@@ -1334,9 +1376,7 @@ def ppo_config_to_mapping(cfg: PPOConfig) -> dict[str, Any]:
         "ent_coef": float(cfg.hyperparams.ent_coef),
         "vf_coef": float(cfg.hyperparams.vf_coef),
         "max_grad_norm": float(cfg.hyperparams.max_grad_norm),
-        "target_kl": (
-            None if cfg.hyperparams.target_kl is None else float(cfg.hyperparams.target_kl)
-        ),
+        "target_kl": float(cfg.hyperparams.target_kl),
         "batch_size": int(cfg.hyperparams.batch_size),
         "n_epochs": int(cfg.hyperparams.n_epochs),
         "rollout_total_batch_size": int(cfg.hyperparams.rollout_total_batch_size),

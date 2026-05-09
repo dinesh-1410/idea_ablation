@@ -109,7 +109,7 @@ def test_validate_rejects_non_divisor_n_envs_override() -> None:
 
 def test_batch_size_divides_rollout_total_batch_size() -> None:
     assert ROLLOUT_TOTAL_BATCH_SIZE % LOCKED_BATCH_SIZE == 0
-    assert ROLLOUT_TOTAL_BATCH_SIZE // LOCKED_BATCH_SIZE == 96
+    assert ROLLOUT_TOTAL_BATCH_SIZE // LOCKED_BATCH_SIZE == 24
 
 
 def test_validate_rejects_batch_size_that_does_not_divide_rollout() -> None:
@@ -173,7 +173,7 @@ def test_snapshot_includes_design_summary(tmp_path) -> None:  # type: ignore[no-
     summary = payload["ppo_design_summary"]
     assert summary["policy_net_arch"] == [512, 512]
     assert summary["value_net_arch"] == [512, 512]
-    assert summary["batch_size"] == 256
+    assert summary["batch_size"] == 1024
     assert summary["rollout_total_batch_size"] == 24576
     assert summary["n_envs"] == 2
     assert summary["n_steps"] == 12288
@@ -204,6 +204,13 @@ def test_validate_rejects_negative_learning_rate() -> None:
     cfg = PPOConfig()
     cfg.hyperparams.learning_rate = -1e-4
     with pytest.raises(ValueError, match="learning_rate"):
+        validate_ppo_config(cfg)
+
+
+def test_validate_rejects_target_kl_none() -> None:
+    cfg = PPOConfig()
+    cfg.hyperparams.target_kl = None  # type: ignore[assignment]
+    with pytest.raises(ValueError, match="target_kl"):
         validate_ppo_config(cfg)
 
 

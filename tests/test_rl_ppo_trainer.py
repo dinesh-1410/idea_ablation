@@ -207,6 +207,15 @@ def test_build_ppo_model_returns_sb3_ppo_instance() -> None:
 
 
 @requires_sb3
+def test_build_ppo_model_rejects_target_kl_none() -> None:
+    cfg = PPOConfig()
+    cfg.hyperparams.target_kl = None  # type: ignore[assignment]
+    env = _DummyStackedEnv()
+    with pytest.raises(ValueError, match="target_kl"):
+        build_ppo_model(env, cfg)
+
+
+@requires_sb3
 def test_build_ppo_model_resolves_n_steps_from_local_debug_default() -> None:
     cfg = PPOConfig()  # run_mode = "local_debug" -> fixed_n_steps = 12288
     env = _DummyStackedEnv()

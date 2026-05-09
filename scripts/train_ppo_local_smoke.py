@@ -54,6 +54,7 @@ from src.rl.callbacks import (  # noqa: E402  (import after sys.path mutation)
 from src.rl.ppo_config import (  # noqa: E402
     PPOConfig,
     create_experiment_layout,
+    print_resolved_ppo_training_hyperparameters,
     save_ppo_config_snapshot,
     validate_ppo_config,
 )
@@ -285,6 +286,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     paths = resolve_checkpoint_paths(cfg)
     paths.ensure_directories()
     save_ppo_config_snapshot(cfg, paths.config_snapshot_path)
+
+    print_resolved_ppo_training_hyperparameters(cfg)
 
     timing = SmokeTiming()
     failure_message: Optional[str] = None

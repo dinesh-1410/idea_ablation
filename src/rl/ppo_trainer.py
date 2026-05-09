@@ -32,7 +32,14 @@ in environments where they are not installed.
 """
 from __future__ import annotations
 
+import io
+import json
 import logging
+import math
+import sys
+import types
+from contextlib import contextmanager
+from contextlib import redirect_stdout
 from importlib import import_module
 from pathlib import Path
 from typing import Any, List, Optional, Tuple, Union
@@ -169,6 +176,234 @@ def validate_ppo_env_spaces(env: Any, config: PPOConfig) -> None:
         )
 
 
+def _ppo_schedule_repr(model: Any, attr: str, *, default_remain: float = 1.0) -> str:
+    """Format SB3 schedules or floats for the hyperparameter banner."""
+    raw = getattr(model, attr, None)
+    if raw is None:
+        return repr(None)
+    if callable(raw):
+        try:
+            rem = float(
+                getattr(model, "_current_progress_remaining", default_remain)
+            )
+            val = raw(rem)
+        except Exception:  # pragma: no cover - defensive display
+            return repr(raw)
+        try:
+            return str(float(val))
+        except Exception:
+            return repr(val)
+    try:
+        return str(float(raw))
+    except Exception:
+        return repr(raw)
+
+
+def print_active_ppo_hyperparameter_banner(model: Any, config: PPOConfig) -> None:
+    """Stdout banner of the active SB3 kwargs (every training run starts here)."""
+    hp = config.hyperparams
+    pk_raw = getattr(model, "policy_kwargs", None)
+    if not isinstance(pk_raw, dict):
+        pk_disp = dict(build_ppo_policy_kwargs(config))
+    else:
+        pk_disp = dict(pk_raw)
+
+    tk = getattr(model, "target_kl", None)
+    if tk is None:
+        tk_repr = "None"
+    else:
+        try:
+            tk_repr = str(float(tk))
+        except Exception:
+            tk_repr = repr(tk)
+
+    banner_lines = (
+        "=" * 72,
+        "PPO ACTIVE HYPERPARAMETERS (SB3 model)",
+        "=" * 72,
+        f"learning_rate       : {_ppo_schedule_repr(model, 'learning_rate')}",
+        f"clip_range          : {_ppo_schedule_repr(model, 'clip_range')}",
+        f"n_epochs            : {int(getattr(model, 'n_epochs', hp.n_epochs))}",
+        f"batch_size          : {int(getattr(model, 'batch_size', hp.batch_size))}",
+        f"target_kl           : {tk_repr}",
+        f"ent_coef            : {_ppo_schedule_repr(model, 'ent_coef')}",
+        f"vf_coef             : {_ppo_schedule_repr(model, 'vf_coef')}",
+        f"max_grad_norm       : {_ppo_schedule_repr(model, 'max_grad_norm')}",
+        f"log_std_init        : {pk_disp.get('log_std_init', None)!r}",
+        "policy_kwargs       : "
+        + json.dumps(pk_disp, indent=2, sort_keys=False, default=str),
+        "=" * 72,
+    )
+    txt = "\n".join(str(x) for x in banner_lines)
+    print(txt, flush=True)
+
+
+def _extract_policy_log_std_action_std(model: Any) -> Tuple[Optional[float], Optional[float]]:
+    policy = getattr(model, "policy", None)
+    if policy is None:
+        return None, None
+    log_std = getattr(policy, "log_std", None)
+    if log_std is None:
+        return None, None
+    try:
+        torch = import_module("torch")
+    except ImportError:  # pragma: no cover
+        return None, None
+    t = log_std.detach().float().cpu().reshape(-1)
+    log_mean = float(t.mean().item())
+    std_mean = float(torch.exp(t).mean().item())
+    return log_mean, std_mean
+
+
+@contextmanager
+def swap_ppo_train_for_stable_pickling(model: Any):
+    """Temporarily restore SB3 ``PPO.train`` so ``model.save`` can cloudpickle.
+
+    Custom ``MethodType`` train wrappers confuse SB3/cloudpickle and can drag
+    in non-pickleable bookkeeping; reverting for the duration of ``save``
+    keeps checkpoints identical to stock SB3 behaviour.
+    """
+    if not getattr(model, "_insulin_post_train_diag_attached", False):
+        yield
+        return
+
+    SB3PPO = _import_sb3_ppo()
+    wrapped = model.train
+    model.train = SB3PPO.train.__get__(model, SB3PPO)  # type: ignore[method-assign]
+    try:
+        yield
+    finally:
+        model.train = wrapped  # type: ignore[method-assign]
+
+
+def _insulin_sb3_ppo_train_with_post_diagnostics(self: Any) -> None:
+    """Module-level train replacement (pickle-friendly) for PPO diagnostics."""
+    SB3PPO = _import_sb3_ppo()
+
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        SB3PPO.train(self)
+    captured = buf.getvalue()
+    if captured:
+        sys.stdout.write(captured)
+        sys.stdout.flush()
+
+    n_kl = captured.count("Early stopping at step")
+    if n_kl:
+        self._insulin_kl_early_stop_warnings_total += int(n_kl)  # type: ignore[attr-defined]
+
+    logger_sb3 = getattr(self, "logger", None)
+    ntv: dict[str, Any] = (
+        dict(getattr(logger_sb3, "name_to_value", {}) or {})
+        if logger_sb3 is not None
+        else {}
+    )
+
+    from src.rl.rollout_diagnostics import aggregate_vec_rollout_diag_flush
+
+    rollout = aggregate_vec_rollout_diag_flush(self.get_env())
+
+    if logger_sb3 is not None:
+        train_map = (
+            ("approx_kl", "train/approx_kl"),
+            ("clip_fraction", "train/clip_fraction"),
+            ("entropy_loss", "train/entropy_loss"),
+            ("policy_gradient_loss", "train/policy_gradient_loss"),
+            ("value_loss", "train/value_loss"),
+            ("explained_variance", "train/explained_variance"),
+        )
+        for short, src in train_map:
+            raw_v = ntv.get(src)
+            if raw_v is None:
+                continue
+            try:
+                fv = float(raw_v)
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(fv):
+                continue
+            logger_sb3.record(f"ppo_diag/{short}", fv)
+
+        plm, psm = _extract_policy_log_std_action_std(self)
+        if plm is not None and math.isfinite(plm):
+            logger_sb3.record("ppo_diag/policy_log_std_mean", plm)
+        if psm is not None and math.isfinite(psm):
+            logger_sb3.record("ppo_diag/policy_action_std_mean", psm)
+
+        for k_roll, v_roll in rollout.items():
+            try:
+                fv = float(v_roll)
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(fv):
+                continue
+            logger_sb3.record(f"ppo_diag/{k_roll}", fv)
+
+        logger_sb3.record(
+            "ppo_diag/kl_early_stop_events_this_update", float(int(n_kl))
+        )
+
+    log_mean_ls, mean_std = _extract_policy_log_std_action_std(self)
+    ak = ntv.get("train/approx_kl")
+    cf = ntv.get("train/clip_fraction")
+    eh = ntv.get("train/entropy_loss")
+    pg = ntv.get("train/policy_gradient_loss")
+    vl = ntv.get("train/value_loss")
+    ev = ntv.get("train/explained_variance")
+
+    def _flt(x: Any) -> str:
+        if x is None:
+            return "na"
+        try:
+            v = float(x)
+        except (TypeError, ValueError):
+            return "na"
+        if not math.isfinite(v):
+            return "na"
+        return f"{v:.6g}"
+
+    shield = rollout.get(
+        "rollout_shield_intervention_rate", rollout.get("shield_intervention_rate")
+    )
+
+    terminal_bits = (
+        f"steps={int(getattr(self, 'num_timesteps', 0))}",
+        f"approx_kl={_flt(ak)}",
+        f"clip_fraction={_flt(cf)}",
+        f"entropy_loss={_flt(eh)}",
+        f"policy_gradient_loss={_flt(pg)}",
+        f"value_loss={_flt(vl)}",
+        f"explained_variance={_flt(ev)}",
+        f"log_std_mean={'na' if log_mean_ls is None else _flt(log_mean_ls)}",
+        f"policy_action_std_mean={'na' if mean_std is None else _flt(mean_std)}",
+        f"raw_action_mean_basal={_flt(rollout.get('rollout_raw_mean_basal'))}",
+        f"raw_action_std_basal={_flt(rollout.get('rollout_raw_std_basal'))}",
+        f"raw_action_mean_bolus={_flt(rollout.get('rollout_raw_mean_bolus'))}",
+        f"raw_action_std_bolus={_flt(rollout.get('rollout_raw_std_bolus'))}",
+        f"safe_action_mean_basal={_flt(rollout.get('rollout_safe_mean_basal'))}",
+        f"safe_action_std_basal={_flt(rollout.get('rollout_safe_std_basal'))}",
+        f"safe_action_mean_bolus={_flt(rollout.get('rollout_safe_mean_bolus'))}",
+        f"safe_action_std_bolus={_flt(rollout.get('rollout_safe_std_bolus'))}",
+        f"safety_shield_intervention_rate={_flt(shield)}",
+        f"kl_early_stops_this_update={int(n_kl)}",
+        f"kl_early_stops_running_total="
+        f"{int(getattr(self, '_insulin_kl_early_stop_warnings_total', 0))}",
+    )
+    print("[PPO_DIAG] " + " ".join(terminal_bits), flush=True)
+
+
+def attach_ppo_post_train_diagnostics(model: Any, _config: PPOConfig) -> None:
+    """Wrap ``model.train``: stdout replay, KL warning counting, TB + terminal logs."""
+    if getattr(model, "_insulin_post_train_diag_attached", False):
+        return
+
+    setattr(model, "_insulin_post_train_diag_attached", True)
+    setattr(model, "_insulin_kl_early_stop_warnings_total", 0)
+
+    model.train = types.MethodType(  # type: ignore[method-assign]
+        _insulin_sb3_ppo_train_with_post_diagnostics,
+        model,
+    )
 # -----------------------------------------------------------------------------
 # Builder
 # -----------------------------------------------------------------------------
@@ -183,7 +418,7 @@ def build_ppo_policy_kwargs(config: PPOConfig) -> dict:
 
     Also forwards ``config.initial_policy.initial_log_std`` to SB3 as
     ``log_std_init`` so the actor's diagonal Gaussian distribution starts
-    with a small but nonzero exploration radius (default ``-3.5``). PPO is
+    with a moderate exploration radius (default ``-2.0``). PPO is
     free to update both the mean and ``log_std`` during training; this only
     sets the *initial* value.
     """
@@ -272,6 +507,12 @@ def build_ppo_model(
         else _resolve_tensorboard_log_dir(config)
     )
 
+    tk = hp.target_kl
+    if tk is None:
+        raise ValueError(
+            "hyperparams.target_kl is None; keep SB3 KL limiting enabled with a "
+            "positive float."
+        )
     kwargs: dict = dict(
         policy=str(config.architecture.policy),
         env=env,
@@ -285,7 +526,7 @@ def build_ppo_model(
         ent_coef=float(hp.ent_coef),
         vf_coef=float(hp.vf_coef),
         max_grad_norm=float(hp.max_grad_norm),
-        target_kl=float(hp.target_kl),
+        target_kl=float(tk),
         policy_kwargs=build_ppo_policy_kwargs(config),
         tensorboard_log=tb_dir,
         seed=seed,
@@ -294,6 +535,11 @@ def build_ppo_model(
     )
     if extra_kwargs:
         kwargs.update(extra_kwargs)
+    if kwargs.get("target_kl") is None:
+        raise ValueError(
+            "SB3 target_kl ended up None (check extra_kwargs); KL limiting must "
+            "stay enabled."
+        )
 
     if str(config.architecture.algorithm).upper() != "PPO":
         raise ValueError(
@@ -304,7 +550,7 @@ def build_ppo_model(
     logger.info(
         "rl.ppo_trainer: building PPO "
         "policy=%s n_steps=%d batch_size=%d n_epochs=%d lr=%g gamma=%g "
-        "gae_lambda=%g clip_range=%g ent_coef=%g vf_coef=%g target_kl=%g "
+        "gae_lambda=%g clip_range=%g ent_coef=%g vf_coef=%g target_kl=%s "
         "max_grad_norm=%g device=%s seed=%d tb=%s pi_arch=%s vf_arch=%s "
         "log_std_init=%g",
         kwargs["policy"],
@@ -317,7 +563,7 @@ def build_ppo_model(
         kwargs["clip_range"],
         kwargs["ent_coef"],
         kwargs["vf_coef"],
-        kwargs["target_kl"],
+        repr(kwargs["target_kl"]),
         kwargs["max_grad_norm"],
         device,
         seed,
@@ -330,6 +576,9 @@ def build_ppo_model(
 
     if apply_initial_bias and bool(config.initial_policy.use_conservative_policy_init):
         apply_conservative_initial_policy_bias(model, config)
+
+    attach_ppo_post_train_diagnostics(model, config)
+    print_active_ppo_hyperparameter_banner(model, config)
 
     return model
 
@@ -501,7 +750,10 @@ class PPOTrainer:
             )
         out = Path(path)
         out.parent.mkdir(parents=True, exist_ok=True)
-        self._model.save(str(out))
+        with swap_ppo_train_for_stable_pickling(self._model):
+            # ``train`` can pick up non-pickleable state on some Python/SB3 combos;
+            # SB3 reconstructs the method on ``load`` anyway.
+            self._model.save(str(out), exclude=["train"])
         # SB3 appends ``.zip`` if no suffix is provided; mirror that for the
         # returned path so callers can locate the artefact.
         if out.suffix:
@@ -571,12 +823,15 @@ def load_ppo_model(
         if tensorboard_log_dir is not None
         else _resolve_tensorboard_log_dir(config)
     )
-    return PPO.load(
+    model = PPO.load(
         str(p),
         env=env,
         device=str(config.training_device),
         tensorboard_log=tb_dir,
     )
+    attach_ppo_post_train_diagnostics(model, config)
+    print_active_ppo_hyperparameter_banner(model, config)
+    return model
 
 
 # -----------------------------------------------------------------------------

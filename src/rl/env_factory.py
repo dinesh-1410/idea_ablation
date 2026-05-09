@@ -58,6 +58,7 @@ from src.envs.rl_spec import OBSERVATION_DIM
 from src.rl.action_logging import wrap_with_action_logging
 from src.rl.frame_stack import wrap_with_frame_stack
 from src.rl.ppo_config import PPOConfig, get_env_seed
+from src.rl.rollout_diagnostics import RolloutActionDiagnosticWrapper
 
 __all__ = [
     "PatientDayAssigner",
@@ -553,8 +554,8 @@ def make_env(
     use_action_logging
         Optional override for ``config.logging.log_actions``. When ``True``
         an :class:`src.rl.action_logging.ActionSafetyLoggingWrapper` is
-        inserted between :class:`PatientDayHovorkaEnv` and the optional
-        frame-stacking wrapper. ``log_dir`` must also be provided for files
+        inserted after :class:`RolloutActionDiagnosticWrapper` (still before
+        frame stacking). ``log_dir`` must also be provided for files
         to be written; when ``log_dir`` is ``None`` the wrapper is skipped
         regardless of the flag.
     log_dir
@@ -570,7 +571,8 @@ def make_env(
     Wrapper order
     -------------
     ``HovorkaGymEnv -> PatientDayHovorkaEnv ->
-    [ActionSafetyLoggingWrapper] -> [FlatFrameStackWrapper]``
+    RolloutActionDiagnosticWrapper -> [ActionSafetyLoggingWrapper] ->
+    [FlatFrameStackWrapper]``
 
     Returns
     -------
@@ -648,10 +650,10 @@ def make_env(
             env_seed=env_seed,
         )
 
-        env: gym.Env = patient_day_env
-        # Order: base -> patient/day -> [action logging] -> [frame stacking].
-        # Logging must be inside frame stacking so it sees the (post-shield)
-        # info dict before stacking, which only manipulates observations.
+        env: gym.Env = RolloutActionDiagnosticWrapper(patient_day_env)
+        # Order: base -> patient/day -> rollout diagnostics -> [action logging]
+        # -> [frame stacking].  Diagnostics and logging sit inside frame stacking
+        # so they observe the pre-stack info dict.
         if captured_use_action_logging and captured_log_dir is not None:
             env = wrap_with_action_logging(
                 env,

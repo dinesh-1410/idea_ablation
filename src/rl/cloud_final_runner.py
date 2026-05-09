@@ -74,6 +74,7 @@ from src.rl.ppo_config import (
     PPOConfig,
     ROLLOUT_TOTAL_BATCH_SIZE,
     create_experiment_layout,
+    print_resolved_ppo_training_hyperparameters,
     resolve_effective_total_timesteps,
     save_ppo_config_snapshot,
     validate_ppo_config,
@@ -1279,6 +1280,7 @@ def run_cloud_final_training(
     paths = resolve_checkpoint_paths(cfg)
     paths.ensure_directories()
     save_ppo_config_snapshot(cfg, paths.config_snapshot_path)
+    print_resolved_ppo_training_hyperparameters(cfg)
 
     diagnostics = CloudRunDiagnostics()
     diagnostics.effective_total_timesteps = int(overshoot.effective_total_timesteps)
