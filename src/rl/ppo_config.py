@@ -29,6 +29,21 @@ ROLLOUT_TOTAL_BATCH_SIZE: int = 24576
 LOCKED_POLICY_NET_ARCH: Tuple[int, ...] = (512, 512)
 LOCKED_VALUE_NET_ARCH: Tuple[int, ...] = (512, 512)
 LOCKED_BATCH_SIZE: int = 1024
+"""Minibatch size forwarded to Stable-Baselines3 ``PPO`` (matches ``hyperparams.batch_size``)."""
+
+# Repo-wide PPO *training hyperparameter targets* used by sanity checks /
+# resumed runs. Stable-Baselines3's own ctor defaults differ (lr=3e-4,
+# clip=0.2, …); ``load_ppo_model`` reapplies ``PPOHyperparameterConfig``
+# immediately after ``PPO.load``.
+LOCKED_EXPECTED_LEARNING_RATE: float = 1e-4
+LOCKED_EXPECTED_CLIP_RANGE: float = 0.15
+LOCKED_EXPECTED_N_EPOCHS: int = 5
+LOCKED_EXPECTED_TARGET_KL: float = 0.05
+LOCKED_EXPECTED_MAX_GRAD_NORM: float = 0.5
+LOCKED_EXPECTED_ENT_COEF: float = 0.005
+LOCKED_EXPECTED_VF_COEF: float = 0.5
+LOCKED_EXPECTED_LOG_STD_INIT: float = -2.0
+
 LOCKED_FRAME_STACK_LENGTH: int = 48
 LOCKED_BASE_OBS_DIM: int = 14
 LOCKED_STACKED_OBS_DIM: int = LOCKED_FRAME_STACK_LENGTH * LOCKED_BASE_OBS_DIM

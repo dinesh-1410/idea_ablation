@@ -42,9 +42,18 @@ from contextlib import contextmanager
 from contextlib import redirect_stdout
 from importlib import import_module
 from pathlib import Path
-from typing import Any, List, Optional, Tuple, Union
+from typing import Any, List, Mapping, Optional, Tuple, Union
 
-from src.rl.ppo_config import PPOConfig, validate_ppo_config
+from src.rl.ppo_config import (
+    LOCKED_BATCH_SIZE,
+    LOCKED_EXPECTED_CLIP_RANGE,
+    LOCKED_EXPECTED_LEARNING_RATE,
+    LOCKED_EXPECTED_LOG_STD_INIT,
+    LOCKED_EXPECTED_N_EPOCHS,
+    LOCKED_EXPECTED_TARGET_KL,
+    PPOConfig,
+    validate_ppo_config,
+)
 
 __all__ = [
     "PPOTrainer",
@@ -53,6 +62,8 @@ __all__ = [
     "build_ppo_policy_kwargs",
     "inspect_initial_policy_action",
     "load_ppo_model",
+    "print_ppo_resolved_config_block",
+    "sync_sb3_ppo_training_hyperparams_from_config",
     "validate_ppo_config",
     "validate_ppo_env_spaces",
 ]
@@ -200,42 +211,11 @@ def _ppo_schedule_repr(model: Any, attr: str, *, default_remain: float = 1.0) ->
 
 
 def print_active_ppo_hyperparameter_banner(model: Any, config: PPOConfig) -> None:
-    """Stdout banner of the active SB3 kwargs (every training run starts here)."""
-    hp = config.hyperparams
-    pk_raw = getattr(model, "policy_kwargs", None)
-    if not isinstance(pk_raw, dict):
-        pk_disp = dict(build_ppo_policy_kwargs(config))
-    else:
-        pk_disp = dict(pk_raw)
-
-    tk = getattr(model, "target_kl", None)
-    if tk is None:
-        tk_repr = "None"
-    else:
-        try:
-            tk_repr = str(float(tk))
-        except Exception:
-            tk_repr = repr(tk)
-
-    banner_lines = (
-        "=" * 72,
-        "PPO ACTIVE HYPERPARAMETERS (SB3 model)",
-        "=" * 72,
-        f"learning_rate       : {_ppo_schedule_repr(model, 'learning_rate')}",
-        f"clip_range          : {_ppo_schedule_repr(model, 'clip_range')}",
-        f"n_epochs            : {int(getattr(model, 'n_epochs', hp.n_epochs))}",
-        f"batch_size          : {int(getattr(model, 'batch_size', hp.batch_size))}",
-        f"target_kl           : {tk_repr}",
-        f"ent_coef            : {_ppo_schedule_repr(model, 'ent_coef')}",
-        f"vf_coef             : {_ppo_schedule_repr(model, 'vf_coef')}",
-        f"max_grad_norm       : {_ppo_schedule_repr(model, 'max_grad_norm')}",
-        f"log_std_init        : {pk_disp.get('log_std_init', None)!r}",
-        "policy_kwargs       : "
-        + json.dumps(pk_disp, indent=2, sort_keys=False, default=str),
-        "=" * 72,
-    )
-    txt = "\n".join(str(x) for x in banner_lines)
-    print(txt, flush=True)
+    """Stdout banner summarising SB3 knobs (single canonical layout)."""
+    pk_src = getattr(model, "policy_kwargs", None)
+    if not isinstance(pk_src, dict):
+        pk_src = dict(build_ppo_policy_kwargs(config))
+    print_ppo_resolved_config_block(model, config, policy_kwargs_source=dict(pk_src))
 
 
 def _extract_policy_log_std_action_std(model: Any) -> Tuple[Optional[float], Optional[float]]:
@@ -435,6 +415,216 @@ def build_ppo_policy_kwargs(config: PPOConfig) -> dict:
     }
 
 
+def _ppo_attr_numeric(model: Any, attr: str) -> Optional[float]:
+    """Interpret SB3 floats or scalar schedules at ``_current_progress_remaining``."""
+    raw = getattr(model, attr, None)
+    if raw is None:
+        return None
+    if callable(raw):
+        try:
+            rem = float(getattr(model, "_current_progress_remaining", 1.0))
+            val = raw(rem)
+        except Exception:
+            return None
+        try:
+            return float(val)
+        except (TypeError, ValueError):
+            return None
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def snapshot_sb3_ppo_training_hyperparams(model: Any) -> dict[str, Any]:
+    lr = _ppo_attr_numeric(model, "learning_rate")
+    cr = _ppo_attr_numeric(model, "clip_range")
+    tk = getattr(model, "target_kl", None)
+    try:
+        tkf = float(tk) if tk is not None else None
+    except (TypeError, ValueError):
+        tkf = None
+    snap: dict[str, Any] = {"learning_rate": lr, "clip_range": cr, "target_kl": tkf}
+    for attr, key in (
+        ("n_steps", "n_steps"),
+        ("batch_size", "batch_size"),
+        ("n_epochs", "n_epochs"),
+    ):
+        try:
+            snap[key] = int(getattr(model, attr))
+        except Exception:
+            snap[key] = None
+    for attr in ("gamma", "gae_lambda", "ent_coef", "vf_coef", "max_grad_norm"):
+        snap[attr] = _ppo_attr_numeric(model, attr)
+    return snap
+
+
+def sync_sb3_ppo_training_hyperparams_from_config(model: Any, config: PPOConfig) -> None:
+    """Align SB3 PPO knobs with ``config.hyperparams`` and resolved ``n_steps``.
+
+    Stable-Baselines3 ``PPO.load`` restores every constructor hyperparameter saved
+    in the checkpoint. Explicitly overwriting these fields avoids silently
+    training with legacy defaults lr=3e-4 / clip_range=0.2 / minibatch heuristic.
+    """
+    hp = config.hyperparams
+    n_steps = _resolve_n_steps(config)
+    if n_steps <= 0:
+        raise ValueError(f"sync requires positive n_steps; got {n_steps}.")
+    model.learning_rate = float(hp.learning_rate)
+    model.clip_range = float(hp.clip_range)
+    model.batch_size = int(hp.batch_size)
+    model.n_epochs = int(hp.n_epochs)
+    model.gamma = float(hp.gamma)
+    model.gae_lambda = float(hp.gae_lambda)
+    model.ent_coef = float(hp.ent_coef)
+    model.vf_coef = float(hp.vf_coef)
+    model.max_grad_norm = float(hp.max_grad_norm)
+    model.target_kl = float(hp.target_kl)
+    model.n_steps = int(n_steps)
+    model.policy_kwargs = build_ppo_policy_kwargs(config)
+
+
+def warn_locked_ppo_recipe_mismatch(
+    *,
+    learning_rate: float,
+    batch_size: int,
+    n_epochs: int,
+    clip_range: float,
+    target_kl: float,
+    provenance_notes: Tuple[str, ...],
+) -> None:
+    msgs: List[str] = []
+    if abs(float(learning_rate) - LOCKED_EXPECTED_LEARNING_RATE) > 1e-10:
+        msgs.append(
+            f"learning_rate={learning_rate!r} "
+            f"(locked recipe {LOCKED_EXPECTED_LEARNING_RATE!r})"
+        )
+    if int(batch_size) != LOCKED_BATCH_SIZE:
+        msgs.append(
+            f"batch_size={batch_size} "
+            f"(locked recipe {LOCKED_BATCH_SIZE})"
+        )
+    if int(n_epochs) != LOCKED_EXPECTED_N_EPOCHS:
+        msgs.append(f"n_epochs={n_epochs} (locked recipe {LOCKED_EXPECTED_N_EPOCHS})")
+    tol = 1e-11
+    if abs(float(clip_range) - LOCKED_EXPECTED_CLIP_RANGE) > tol:
+        msgs.append(
+            f"clip_range={clip_range!r} "
+            f"(locked recipe {LOCKED_EXPECTED_CLIP_RANGE!r})"
+        )
+    if abs(float(target_kl) - LOCKED_EXPECTED_TARGET_KL) > 1e-10:
+        msgs.append(f"target_kl={target_kl!r} (locked recipe {LOCKED_EXPECTED_TARGET_KL!r})")
+    if not msgs:
+        return
+    prov = "; ".join(provenance_notes)
+    msg = (
+        "*** PPO_LOCKED_RECIPE_WARNING *** "
+        + "Mismatch vs repo KL-stability recipe: "
+        + "; ".join(msgs)
+        + f" || Provenance: {prov}"
+    )
+    print(msg + " *** END PPO_LOCKED_RECIPE_WARNING ***", flush=True)
+    logger.warning("rl.ppo_trainer:%s", msg)
+
+
+def warn_locked_recipe_vs_model_fields(model: Any, provenance_notes: Tuple[str, ...]) -> None:
+    """Warn when live SB3 fields disagree with LOCKED_EXPECTED_* numbers."""
+    lr = _ppo_attr_numeric(model, "learning_rate") or math.nan
+    cr = _ppo_attr_numeric(model, "clip_range") or math.nan
+    tk = getattr(model, "target_kl", None)
+    try:
+        tkf = float(tk)
+    except (TypeError, ValueError):
+        tkf = math.nan
+    try:
+        bs = int(model.batch_size)
+    except Exception:
+        bs = -1
+    try:
+        ne = int(model.n_epochs)
+    except Exception:
+        ne = -1
+    if not math.isfinite(lr) or not math.isfinite(cr) or not math.isfinite(tkf):
+        return
+    warn_locked_ppo_recipe_mismatch(
+        learning_rate=lr,
+        batch_size=bs,
+        n_epochs=ne,
+        clip_range=cr,
+        target_kl=tkf,
+        provenance_notes=provenance_notes,
+    )
+
+
+def print_ppo_resolved_config_block(
+    model: Any,
+    config: PPOConfig,
+    *,
+    policy_kwargs_source: Mapping[str, Any],
+) -> None:
+    pk_json = json.dumps(
+        dict(policy_kwargs_source),
+        separators=(",", ":"),
+        sort_keys=False,
+        default=str,
+    )
+    tk = getattr(model, "target_kl", None)
+    try:
+        tk_rep = float(tk) if tk is not None else float("nan")
+    except (TypeError, ValueError):
+        tk_rep = float("nan")
+    gm = getattr(model, "gamma", None)
+    gl = getattr(model, "gae_lambda", None)
+    try:
+        gm_f = float(gm) if gm is not None else float("nan")
+    except Exception:
+        gm_f = float("nan")
+    try:
+        gl_f = float(gl) if gl is not None else float("nan")
+    except Exception:
+        gl_f = float("nan")
+
+    pk = dict(policy_kwargs_source)
+    ls = pk.get("log_std_init", config.initial_policy.initial_log_std)
+
+    lines = (
+        "PPO_RESOLVED_CONFIG:",
+        f"learning_rate={_ppo_schedule_repr(model, 'learning_rate')}",
+        f"n_steps={int(getattr(model, 'n_steps', 0))}",
+        f"batch_size={int(getattr(model, 'batch_size', 0))}",
+        f"n_epochs={int(getattr(model, 'n_epochs', 0))}",
+        f"gamma={gm_f}",
+        f"gae_lambda={gl_f}",
+        f"clip_range={_ppo_schedule_repr(model, 'clip_range')}",
+        f"ent_coef={_ppo_schedule_repr(model, 'ent_coef')}",
+        f"vf_coef={_ppo_schedule_repr(model, 'vf_coef')}",
+        f"target_kl={tk_rep}",
+        f"max_grad_norm={_ppo_schedule_repr(model, 'max_grad_norm')}",
+        f"log_std_init={ls}",
+        f"policy_kwargs={pk_json}",
+    )
+    print("\n".join(lines), flush=True)
+
+
+def _warn_locked_recipe_vs_mapping(kwargs: Mapping[str, Any], prov: Tuple[str, ...]) -> None:
+    try:
+        lr = float(kwargs["learning_rate"])  # type: ignore[arg-type,index]
+        cr = float(kwargs["clip_range"])  # type: ignore[arg-type,index]
+        tk = float(kwargs["target_kl"])  # type: ignore[arg-type,index]
+        bs = int(kwargs["batch_size"])  # type: ignore[arg-type,index]
+        ne = int(kwargs["n_epochs"])  # type: ignore[arg-type,index]
+    except Exception:
+        return
+    warn_locked_ppo_recipe_mismatch(
+        learning_rate=lr,
+        batch_size=bs,
+        n_epochs=ne,
+        clip_range=cr,
+        target_kl=tk,
+        provenance_notes=prov,
+    )
+
+
 def _resolve_tensorboard_log_dir(config: PPOConfig) -> Optional[str]:
     """Best-effort tensorboard dir from the config (None if not yet known)."""
     paths = getattr(config, "paths", None)
@@ -535,6 +725,9 @@ def build_ppo_model(
     )
     if extra_kwargs:
         kwargs.update(extra_kwargs)
+    # Always prefer network + log_std_init from PPOConfig so ``extra_kwargs`` cannot
+    # silently regress to SB3 exploration defaults (-4.x log_std hacks, etc.).
+    kwargs["policy_kwargs"] = build_ppo_policy_kwargs(config)
     if kwargs.get("target_kl") is None:
         raise ValueError(
             "SB3 target_kl ended up None (check extra_kwargs); KL limiting must "
@@ -546,6 +739,15 @@ def build_ppo_model(
             "build_ppo_model only supports algorithm='PPO'; got "
             f"{config.architecture.algorithm!r}."
         )
+
+    _warn_locked_recipe_vs_mapping(
+        kwargs,
+        (
+            "build_ppo_model: kwargs before PPO() "
+            "(PPOHyperparameterConfig ± extra_kwargs); "
+            "SB3 ctor defaults otherwise lr=3e-4 clip=0.2",
+        ),
+    )
 
     logger.info(
         "rl.ppo_trainer: building PPO "
@@ -573,6 +775,20 @@ def build_ppo_model(
         kwargs["policy_kwargs"]["log_std_init"],
     )
     model = PPO(**kwargs)
+
+    warn_locked_recipe_vs_model_fields(
+        model,
+        ("post_construct fresh PPO (SB3-internal schedule wrapping possible)",),
+    )
+
+    pk_meta = kwargs["policy_kwargs"]
+    if abs(float(pk_meta.get("log_std_init", 0.0)) - LOCKED_EXPECTED_LOG_STD_INIT) > 1e-9:
+        print(
+            f"*** PPO_POLICY_KW_NOTICE *** log_std_init in policy_kwargs is "
+            f"{pk_meta.get('log_std_init')!r} (locked recipe prefers "
+            f"{LOCKED_EXPECTED_LOG_STD_INIT!r}) ***",
+            flush=True,
+        )
 
     if apply_initial_bias and bool(config.initial_policy.use_conservative_policy_init):
         apply_conservative_initial_policy_bias(model, config)
@@ -816,6 +1032,8 @@ def load_ppo_model(
 
     No automatic checkpoint discovery; the caller passes the path explicitly.
     """
+    validate_ppo_config(config)
+    ckpt_display = str(Path(path))
     PPO = _import_sb3_ppo()
     p = Path(path)
     tb_dir: Optional[str] = (
@@ -829,6 +1047,52 @@ def load_ppo_model(
         device=str(config.training_device),
         tensorboard_log=tb_dir,
     )
+    pre_restore = snapshot_sb3_ppo_training_hyperparams(model)
+
+    def _differs(key: str, expect: float | int) -> bool:
+        pv = pre_restore.get(key)
+        if pv is None:
+            return False
+        try:
+            if isinstance(expect, int):
+                return int(pv) != int(expect)
+            return abs(float(pv) - float(expect)) > 1e-9
+        except Exception:
+            return False
+
+    legacy_bits: List[str] = []
+    if _differs("learning_rate", LOCKED_EXPECTED_LEARNING_RATE):
+        legacy_bits.append(f"lr={pre_restore.get('learning_rate')}")
+    if _differs("batch_size", LOCKED_BATCH_SIZE):
+        legacy_bits.append(f"batch_size={pre_restore.get('batch_size')}")
+    if _differs("n_epochs", LOCKED_EXPECTED_N_EPOCHS):
+        legacy_bits.append(f"n_epochs={pre_restore.get('n_epochs')}")
+    if _differs("clip_range", LOCKED_EXPECTED_CLIP_RANGE):
+        legacy_bits.append(f"clip_range={pre_restore.get('clip_range')}")
+    if _differs("target_kl", LOCKED_EXPECTED_TARGET_KL):
+        legacy_bits.append(f"target_kl={pre_restore.get('target_kl')}")
+
+    sync_sb3_ppo_training_hyperparams_from_config(model, config)
+
+    if legacy_bits:
+        print(
+            "*** PPO_CHECKPOINT_RESTORED_LEGACY_TRAINING_FIELDS *** "
+            f"In checkpoint {ckpt_display} SB3 restored {', '.join(legacy_bits)} — "
+            "these were overwritten by PPOHyperparameterConfig + resolved n_steps "
+            "(see docs: SB3 pickles optimizer-related ctor args into the zip). "
+            "Policy weights / log_std tensors remain from the checkpoint. "
+            "*** END PPO_CHECKPOINT_RESTORED_LEGACY_TRAINING_FIELDS ***",
+            flush=True,
+        )
+
+    warn_locked_recipe_vs_model_fields(
+        model,
+        (
+            f"after load+sync from checkpoint {ckpt_display}; "
+            "compare against LOCKED_EXPECTED_* in ppo_config",
+        ),
+    )
+
     attach_ppo_post_train_diagnostics(model, config)
     print_active_ppo_hyperparameter_banner(model, config)
     return model
