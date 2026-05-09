@@ -103,6 +103,8 @@ from src.envs.rl_spec import (
 from src.envs.safety import (
     CATASTROPHIC_HIGH_MGDL,
     CATASTROPHIC_LOW_MGDL,
+    MAX_GLUCOSE_MGDL_WARNING,
+    MIN_GLUCOSE_MGDL_WARNING,
     SafetyFlags,
     assess_step,
     sanitize_state,
@@ -435,6 +437,7 @@ class HovorkaGymEnv(gym.Env):
         observation_layer: Optional[ObservationLayer] = None,
         safety_shield: Optional[Any] = None,
         env_diagnostic_label: Optional[str] = None,
+        suppress_glucose_range_warnings: bool = False,
     ) -> None:
         super().__init__()
         if not np.isfinite(body_weight_kg) or body_weight_kg <= 0.0:
@@ -531,6 +534,13 @@ class HovorkaGymEnv(gym.Env):
         self.prev_micro_bolus_u: float = float(INITIAL_POLICY_MICRO_BOLUS_U)
         self.consecutive_below_54_steps: int = 0
 
+        self._suppress_glucose_range_warnings: bool = bool(
+            suppress_glucose_range_warnings
+        )
+        self._glucose_below_40_count: int = 0
+        self._glucose_above_400_count: int = 0
+        self._glucose_range_warning_suppressed_count: int = 0
+
         # Per-episode mutable state (set in reset())
         self._patient_params: HovorkaPatientParams = self._default_patient_params
         self._meal_schedule: Optional[MealSchedule] = self._default_meal_schedule
@@ -572,6 +582,21 @@ class HovorkaGymEnv(gym.Env):
         # documented project default. Updated whenever the shield is
         # (re)attached via :meth:`set_safety_shield`.
         self._iob_norm_reference_u: float = self._derive_iob_norm_reference_u()
+
+    def get_glucose_range_stats(self) -> Dict[str, int]:
+        """Cumulative soft-range (40--400 mg/dL) counters for the env lifetime.
+
+        Used by training runners to aggregate SubprocVecEnv workers without
+        per-step terminal spam when :attr:`suppress_glucose_range_warnings`
+        is enabled.
+        """
+        return {
+            "glucose_below_40_count": int(self._glucose_below_40_count),
+            "glucose_above_400_count": int(self._glucose_above_400_count),
+            "glucose_range_warning_suppressed_count": int(
+                self._glucose_range_warning_suppressed_count
+            ),
+        }
 
     # ---- properties --------------------------------------------------------
 
@@ -1012,7 +1037,18 @@ class HovorkaGymEnv(gym.Env):
                 meal_schedule.total_DG_mmol_per_kg() * body_weight_kg
                 if meal_schedule else 0.0
             ),
+            log_glucose_out_of_band_warning=not self._suppress_glucose_range_warnings,
         )
+
+        if np.isfinite(glucose_mgdl) and not flags.glucose_catastrophic:
+            if glucose_mgdl < MIN_GLUCOSE_MGDL_WARNING:
+                self._glucose_below_40_count += 1
+            elif glucose_mgdl > MAX_GLUCOSE_MGDL_WARNING:
+                self._glucose_above_400_count += 1
+            if self._suppress_glucose_range_warnings and (
+                not flags.glucose_in_warning_band
+            ):
+                self._glucose_range_warning_suppressed_count += 1
 
         solver_failed = (
             (not bool(result.success))

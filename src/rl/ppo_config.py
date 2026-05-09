@@ -481,6 +481,15 @@ class PPOLoggingConfig:
     log_actions: bool = True
     """Master switch for the action/safety logging wrapper (Step 3)."""
 
+    suppress_glucose_range_warnings: bool = True
+    """When True, do not log the soft 40–400 mg/dL glucose band each step.
+
+    Catastrophic bounds, solver failures, and NaN/Inf handling are unchanged;
+    only the noisy *finite* out-of-band soft warning in
+    :func:`src.envs.safety.assess_step` is silenced. Counts are still tracked
+    in :class:`src.envs.hovorka_env.HovorkaGymEnv` for run summaries.
+    """
+
     log_early_actions: bool = True
     early_action_log_steps: int = 5000
     log_raw_action: bool = True
@@ -666,6 +675,14 @@ class PPOProgressConfig:
     short_run_interval: int = 25_000
     long_run_min_interval: int = 250_000
     long_run_fraction_denominator: int = 20  # i.e. total_timesteps // 20
+    hundred_k_progress_enabled: bool = True
+    """Emit ``[PROGRESS] Completed <100k multiple> timesteps`` during training."""
+    verbose_interval_progress: bool = False
+    """When False, skip the legacy ``[TRAIN] … / … steps`` periodic lines.
+
+    Start/end ``[TRAIN]`` messages remain. Prefer :attr:`hundred_k_progress_enabled`
+    for readable long-run logs without duplicate milestone spam.
+    """
 
 
 @dataclass

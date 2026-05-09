@@ -44,7 +44,9 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from src.rl.callbacks import (  # noqa: E402  (import after sys.path mutation)
+    aggregate_glucose_range_stats_from_vec_env,
     build_training_callbacks,
+    format_glucose_range_summary_banner,
     resolve_checkpoint_paths,
     resolve_checkpoint_to_load,
 )
@@ -211,6 +213,13 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         default=1,
         help="SB3 PPO verbose flag (0/1/2).",
     )
+    parser.add_argument(
+        "--show-glucose-range-warnings",
+        action="store_true",
+        default=False,
+        dest="show_glucose_range_warnings",
+        help="Log soft glucose 40–400 mg/dL band warnings each step (noisy).",
+    )
     return parser
 
 
@@ -252,6 +261,8 @@ def _resolve_cloud_smoke_config(args: argparse.Namespace) -> PPOConfig:
 
     if args.no_action_logging:
         cfg.logging.log_actions = False
+    if getattr(args, "show_glucose_range_warnings", False):
+        cfg.logging.suppress_glucose_range_warnings = False
 
     cfg.__post_init__()
     validate_ppo_config(cfg)
@@ -313,6 +324,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     fallback_to_dummy: Optional[bool] = None
     trainer: Optional[PPOTrainer] = None
     callback_list: Optional[Any] = None
+    glucose_range_summary: Dict[str, int] = {}
 
     print(
         f"[CLOUD SMOKE] experiment_dir={paths.experiment_root} "
@@ -428,11 +440,6 @@ def main(argv: Optional[List[str]] = None) -> int:
             ),
             flush=True,
         )
-        if vec_env is not None:
-            try:
-                vec_env.close()
-            except Exception:  # pragma: no cover - defensive
-                pass
         return 130
     except Exception as exc:  # pragma: no cover - propagated to user
         timing.stop()
@@ -451,14 +458,15 @@ def main(argv: Optional[List[str]] = None) -> int:
             flush=True,
         )
         traceback.print_exc()
-        if vec_env is not None:
-            try:
-                vec_env.close()
-            except Exception:  # pragma: no cover - defensive
-                pass
         return 1
     finally:
         if vec_env is not None:
+            try:
+                glucose_range_summary = aggregate_glucose_range_stats_from_vec_env(
+                    vec_env
+                )
+            except Exception:
+                glucose_range_summary = {}
             try:
                 vec_env.close()
             except Exception:  # pragma: no cover - defensive
@@ -468,6 +476,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 )
 
     timing.stop()
+
+    print(format_glucose_range_summary_banner(glucose_range_summary), flush=True)
 
     emergency_triggered = False
     emergency_reason: Optional[Dict[str, Any]] = None
@@ -555,6 +565,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             if plan is not None
             else None
         ),
+        glucose_range_summary=glucose_range_summary,
     )
     save_run_summary(run_summary, paths.experiment_root)
 

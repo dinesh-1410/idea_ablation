@@ -210,6 +210,7 @@ def build_run_summary(
     available_vcpus: Optional[int] = None,
     usable_workers: Optional[int] = None,
     extra: Optional[Mapping[str, Any]] = None,
+    glucose_range_summary: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Assemble the canonical ``run_summary.json`` payload for a smoke run."""
     payload: Dict[str, Any] = {
@@ -281,6 +282,18 @@ def build_run_summary(
         ),
         "saved_at_utc": datetime.now(timezone.utc).isoformat(),
     }
+    if glucose_range_summary is not None:
+        payload["glucose_below_40_count"] = int(
+            glucose_range_summary.get("glucose_below_40_count", 0)
+        )
+        payload["glucose_above_400_count"] = int(
+            glucose_range_summary.get("glucose_above_400_count", 0)
+        )
+        payload["glucose_range_warning_suppressed_count"] = int(
+            glucose_range_summary.get(
+                "glucose_range_warning_suppressed_count", 0
+            )
+        )
     if extra:
         payload["extra"] = _json_safe(dict(extra))
     return payload

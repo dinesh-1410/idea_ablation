@@ -740,8 +740,8 @@ def test_build_training_callbacks_composes_all_callbacks(tmp_path: Path) -> None
     )
     assert isinstance(cb_list, CallbackList)
     inner = list(cb_list.callbacks)
-    # progress + checkpoint + validation + numerical emergency stop
-    assert len(inner) == 4
+    # progress + 100k progress + checkpoint + validation + numerical emergency stop
+    assert len(inner) == 5
 
 
 @requires_sb3
@@ -759,8 +759,8 @@ def test_build_training_callbacks_disables_validation_when_off(
         total_timesteps=100_000,
     )
     inner = list(cb_list.callbacks)
-    # progress + checkpoint + numerical emergency stop
-    assert len(inner) == 3
+    # progress + 100k progress + checkpoint + numerical emergency stop
+    assert len(inner) == 4
 
 
 # -----------------------------------------------------------------------------
@@ -1135,8 +1135,8 @@ def test_build_training_callbacks_includes_emergency_when_enabled(
         validation_env_factory=lambda: _DummyValidationEnv(),
     )
     inner = list(cb_list.callbacks)
-    # progress + checkpoint + validation + emergency = 4
-    assert len(inner) == 4
+    # progress + 100k progress + checkpoint + validation + emergency = 5
+    assert len(inner) == 5
 
 
 @requires_sb3
@@ -1155,8 +1155,8 @@ def test_build_training_callbacks_excludes_emergency_when_disabled(
         validation_env_factory=lambda: _DummyValidationEnv(),
     )
     inner = list(cb_list.callbacks)
-    # progress + checkpoint + validation
-    assert len(inner) == 3
+    # progress + 100k progress + checkpoint + validation
+    assert len(inner) == 4
 
 
 # -----------------------------------------------------------------------------

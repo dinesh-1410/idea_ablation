@@ -55,6 +55,12 @@ from typing import (
     Union,
 )
 
+from src.rl.cloud_diagnostics import (
+    PHASE_CHECKPOINTING,
+    PHASE_TENSORBOARD_LOGGING,
+    PHASE_TRAINING,
+    PHASE_VALIDATION,
+)
 from src.rl.ppo_config import (
     PPOConfig,
     compute_validation_score,
@@ -74,6 +80,10 @@ __all__ = [
     "NumericalEmergencyStopCallback",
     "PeriodicCheckpointCallback",
     "ProgressUpdateCallback",
+    "HundredKTimestepProgressCallback",
+    "aggregate_glucose_range_stats_from_vec_env",
+    "format_glucose_range_summary_banner",
+    "TimestepTargetCallback",
     "ValidationCallback",
     "ValidationOutcome",
     "build_training_callbacks",
@@ -94,6 +104,51 @@ __all__ = [
 ]
 
 logger = logging.getLogger(__name__)
+
+
+def aggregate_glucose_range_stats_from_vec_env(vec_env: Any) -> Dict[str, int]:
+    """Sum ``get_glucose_range_stats()`` across all workers in a VecEnv."""
+    keys = (
+        "glucose_below_40_count",
+        "glucose_above_400_count",
+        "glucose_range_warning_suppressed_count",
+    )
+    empty: Dict[str, int] = {k: 0 for k in keys}
+    if vec_env is None:
+        return dict(empty)
+    stats_list: List[Any]
+    try:
+        stats_list = vec_env.env_method("get_glucose_range_stats")
+    except Exception:
+        stats_list = []
+        try:
+            for e in getattr(vec_env, "envs", []) or []:
+                u = getattr(e, "unwrapped", e)
+                fn = getattr(u, "get_glucose_range_stats", None)
+                if callable(fn):
+                    stats_list.append(fn())
+        except Exception:
+            return dict(empty)
+    out = dict(empty)
+    for part in stats_list:
+        if not isinstance(part, dict):
+            continue
+        for k in keys:
+            out[k] += int(part.get(k, 0))
+    return out
+
+
+def format_glucose_range_summary_banner(stats: Mapping[str, Any]) -> str:
+    """One short end-of-run summary for soft glucose band activity."""
+    sup = int(stats.get("glucose_range_warning_suppressed_count", 0))
+    lo = int(stats.get("glucose_below_40_count", 0))
+    hi = int(stats.get("glucose_above_400_count", 0))
+    return (
+        "[GLUCOSE RANGE SUMMARY]\n"
+        f"Suppressed glucose-range warnings: {sup}\n"
+        f"Glucose <40 count: {lo}\n"
+        f"Glucose >400 count: {hi}"
+    )
 
 
 # -----------------------------------------------------------------------------
@@ -124,9 +179,45 @@ def _import_callback_list() -> Any:
         ) from exc
 
 
-# -----------------------------------------------------------------------------
-# Filesystem helpers
-# -----------------------------------------------------------------------------
+def _make_timestep_target_callback_class() -> Any:
+    """Hard stop / overshoot guard for cloud-final aligned totals."""
+    BaseCallback = _import_base_callback()
+
+    class TimestepTargetCallback(BaseCallback):  # type: ignore[misc]
+        def __init__(
+            self,
+            effective_total: int,
+            rollout_batch_size: int,
+            diagnostics: Optional[Any] = None,
+            verbose: int = 0,
+        ) -> None:
+            super().__init__(verbose=int(verbose))
+            self._effective_total = int(effective_total)
+            self._rollout_batch = int(rollout_batch_size)
+            self._diagnostics = diagnostics
+
+        def _on_step(self) -> bool:
+            steps = int(self.model.num_timesteps)
+            if self._diagnostics is not None:
+                self._diagnostics.note_timesteps(steps)
+                self._diagnostics.set_phase(PHASE_TRAINING)
+            if steps > self._effective_total + self._rollout_batch:
+                raise RuntimeError(
+                    "Timestep overshoot exceeded one rollout batch: "
+                    f"num_timesteps={steps:,} > effective_total="
+                    f"{self._effective_total:,} + rollout_batch="
+                    f"{self._rollout_batch:,}."
+                )
+            if steps >= self._effective_total:
+                print(
+                    "[STOP] Reached effective timestep target "
+                    f"({self._effective_total:,}).",
+                    flush=True,
+                )
+                return False
+            return True
+
+    return TimestepTargetCallback
 
 
 @dataclass
@@ -1215,6 +1306,10 @@ def _make_progress_callback_class() -> Any:
         def _on_step(self) -> bool:
             if not bool(self._config.progress.enabled):
                 return True
+            if not bool(
+                getattr(self._config.progress, "verbose_interval_progress", False)
+            ):
+                return True
             steps = int(self.model.num_timesteps)
             if steps < self._next_step:
                 return True
@@ -1278,6 +1373,73 @@ def _make_progress_callback_class() -> Any:
     return ProgressUpdateCallback
 
 
+def _make_hundred_k_progress_callback_class() -> Any:
+    BaseCallback = _import_base_callback()
+
+    class HundredKTimestepProgressCallback(BaseCallback):  # type: ignore[misc]
+        """Print ``[PROGRESS] Completed …`` at each crossed 100k ``num_timesteps``."""
+
+        _MILESTONE: int = 100_000
+
+        def __init__(
+            self,
+            config: PPOConfig,
+            paths: CheckpointPaths,
+            *,
+            total_timesteps: int,
+            verbose: int = 0,
+        ) -> None:
+            super().__init__(verbose=int(verbose))
+            self._config = config
+            self._paths = paths
+            self._total_timesteps = int(total_timesteps)
+            self._last_printed_milestone: int = 0
+            self._start_time: Optional[float] = None
+            self._log_to_console = bool(config.progress.log_to_console)
+            self._log_path = (
+                paths.progress_log_path
+                if bool(config.progress.log_to_file)
+                else None
+            )
+
+        def _on_training_start(self) -> None:
+            self._start_time = time.time()
+
+        def _on_step(self) -> bool:
+            if not bool(
+                getattr(self._config.progress, "hundred_k_progress_enabled", True)
+            ):
+                return True
+            steps = int(self.model.num_timesteps)
+            m = int(self._MILESTONE)
+            highest = (steps // m) * m
+            if highest <= self._last_printed_milestone or highest <= 0:
+                return True
+            elapsed = (
+                (time.time() - self._start_time)
+                if self._start_time is not None
+                else 0.0
+            )
+            speed = (steps / elapsed) if elapsed > 0 else float("nan")
+            n_envs = self._config.effective_n_envs()
+            n_steps = self._config.effective_n_steps()
+            line = (
+                f"[PROGRESS] Completed {highest:,} timesteps | "
+                f"elapsed {_format_elapsed(elapsed)} | "
+                f"speed {speed:.0f} steps/s | n_envs={n_envs} | "
+                f"n_steps={n_steps}"
+            )
+            _emit_progress(
+                line=line,
+                log_to_console=self._log_to_console,
+                log_path=self._log_path,
+            )
+            self._last_printed_milestone = highest
+            return True
+
+    return HundredKTimestepProgressCallback
+
+
 def _make_checkpoint_callback_class() -> Any:
     BaseCallback = _import_base_callback()
 
@@ -1290,6 +1452,7 @@ def _make_checkpoint_callback_class() -> Any:
             paths: CheckpointPaths,
             *,
             progress_callback: Optional[Any] = None,
+            diagnostics: Optional[Any] = None,
             verbose: int = 0,
         ) -> None:
             super().__init__(verbose=int(verbose))
@@ -1298,6 +1461,7 @@ def _make_checkpoint_callback_class() -> Any:
             self._freq = int(config.checkpoint.checkpoint_freq_steps)
             self._next_checkpoint_step = self._freq
             self._progress_callback = progress_callback
+            self._diagnostics = diagnostics
 
         def _on_training_start(self) -> None:
             self._paths.ensure_directories()
@@ -1324,6 +1488,37 @@ def _make_checkpoint_callback_class() -> Any:
             return True
 
         def _save_now(self, num_timesteps: int) -> None:
+            if self._diagnostics is not None:
+                self._diagnostics.set_phase(PHASE_CHECKPOINTING)
+            t0 = time.perf_counter()
+            try:
+                self._save_now_inner(num_timesteps)
+            except Exception:
+                logger.error(
+                    "rl.callbacks: checkpoint save failed at %s timesteps",
+                    num_timesteps,
+                    exc_info=True,
+                )
+                raise
+            finally:
+                dt = time.perf_counter() - t0
+                if self._diagnostics is not None:
+                    self._diagnostics.add_checkpoint_time(dt)
+                timer_line = (
+                    f"[TIMER] checkpoint at {num_timesteps:,} took {dt:.3f}s"
+                )
+                log_path = (
+                    self._paths.progress_log_path
+                    if bool(self._config.progress.log_to_file)
+                    else None
+                )
+                _emit_progress(
+                    line=timer_line,
+                    log_to_console=bool(self._config.progress.log_to_console),
+                    log_path=log_path,
+                )
+
+        def _save_now_inner(self, num_timesteps: int) -> None:
             saved_paths: List[Path] = []
             if bool(self._config.checkpoint.save_latest_checkpoint):
                 latest = self._paths.latest_model_path
@@ -1446,6 +1641,8 @@ def _make_validation_callback_class() -> Any:
             env_factory: Optional[Callable[[], Any]] = None,
             n_episodes_override: Optional[int] = None,
             progress_callback: Optional[Any] = None,
+            diagnostics: Optional[Any] = None,
+            strict_tensorboard_validation: bool = False,
             verbose: int = 0,
         ) -> None:
             super().__init__(verbose=int(verbose))
@@ -1461,6 +1658,10 @@ def _make_validation_callback_class() -> Any:
                 else None
             )
             self._progress_callback = progress_callback
+            self._diagnostics = diagnostics
+            self._strict_tensorboard_validation = bool(
+                strict_tensorboard_validation
+            )
 
         @property
         def best_score(self) -> Optional[float]:
@@ -1469,12 +1670,19 @@ def _make_validation_callback_class() -> Any:
         def _on_training_start(self) -> None:
             self._paths.ensure_directories()
 
-        def _resolve_n_episodes(self) -> int:
+        def _resolve_n_episodes(self, *, at_timesteps: int) -> int:
             if self._n_episodes_override is not None:
                 return int(self._n_episodes_override)
             cfg_n = _resolve_validation_episode_count(self._config)
             if cfg_n is not None:
                 return int(cfg_n)
+            rm = str(self._config.run_mode)
+            if rm == "cloud_final_5m":
+                warmup = int(
+                    self._config.effective_min_best_checkpoint_timestep()
+                )
+                if int(at_timesteps) < warmup:
+                    return 10
             try:
                 return _count_validation_pairs(self._config)
             except Exception:
@@ -1491,25 +1699,62 @@ def _make_validation_callback_class() -> Any:
             steps = int(self.model.num_timesteps)
             if steps < self._next_validation_step:
                 return True
-            self.run_once(num_timesteps=steps)
+            try:
+                self.run_once(num_timesteps=steps)
+            except Exception:
+                logger.error(
+                    "rl.callbacks: validation failed at %s timesteps",
+                    steps,
+                    exc_info=True,
+                )
+                raise
             while self._next_validation_step <= steps:
                 self._next_validation_step += self._freq
             return True
 
         def run_once(self, *, num_timesteps: int) -> ValidationOutcome:
-            n_episodes = self._resolve_n_episodes()
+            if self._diagnostics is not None:
+                self._diagnostics.set_phase(PHASE_VALIDATION)
+            t_val = time.perf_counter()
+            n_episodes = self._resolve_n_episodes(at_timesteps=num_timesteps)
             self._announce_start(num_timesteps, n_episodes)
 
             factory = self._env_factory or build_validation_env_factory(
                 self._config
             )
-            rows, aggregate = _run_validation_rollout_with_episodes(
-                factory,
-                self.model,
-                n_episodes=n_episodes,
-                deterministic=bool(
-                    self._config.validation.deterministic_policy
-                ),
+            try:
+                rows, aggregate = _run_validation_rollout_with_episodes(
+                    factory,
+                    self.model,
+                    n_episodes=n_episodes,
+                    deterministic=bool(
+                        self._config.validation.deterministic_policy
+                    ),
+                )
+            except Exception:
+                logger.error(
+                    "rl.callbacks: validation rollout crashed at %s steps "
+                    "(partial CSV/JSON may be missing for this milestone).",
+                    num_timesteps,
+                    exc_info=True,
+                )
+                raise
+            val_dt = time.perf_counter() - t_val
+            if self._diagnostics is not None:
+                self._diagnostics.add_validation_time(val_dt)
+            timer_line = (
+                f"[TIMER] validation at {num_timesteps:,} took {val_dt:.3f}s "
+                f"({n_episodes} episodes)"
+            )
+            log_path = (
+                self._paths.progress_log_path
+                if bool(self._config.progress.log_to_file)
+                else None
+            )
+            _emit_progress(
+                line=timer_line,
+                log_to_console=bool(self._config.progress.log_to_console),
+                log_path=log_path,
             )
             score = float(
                 compute_validation_score(
@@ -1610,6 +1855,9 @@ def _make_validation_callback_class() -> Any:
                 best_checkpoint_updates_enabled=best_updates_enabled,
                 best_update_skipped_reason=best_update_skipped_reason,
             )
+            t_tb = time.perf_counter()
+            if self._diagnostics is not None:
+                self._diagnostics.set_phase(PHASE_TENSORBOARD_LOGGING)
             self._record_validation_to_tensorboard(
                 num_timesteps=int(num_timesteps),
                 aggregate=aggregate,
@@ -1618,6 +1866,18 @@ def _make_validation_callback_class() -> Any:
                 is_best_validation_model=bool(is_best_validation_model),
                 best_checkpoint_updates_enabled=bool(best_updates_enabled),
                 min_best_checkpoint_timestep=int(min_eligible),
+            )
+            tb_dt = time.perf_counter() - t_tb
+            if self._diagnostics is not None:
+                self._diagnostics.add_tensorboard_time(tb_dt)
+            tb_line = (
+                f"[TIMER] TensorBoard validation scalars at {num_timesteps:,} "
+                f"took {tb_dt:.3f}s"
+            )
+            _emit_progress(
+                line=tb_line,
+                log_to_console=bool(self._config.progress.log_to_console),
+                log_path=log_path,
             )
             self._announce_finish(outcome, n_episodes)
             return outcome
@@ -1725,7 +1985,12 @@ def _make_validation_callback_class() -> Any:
                     if not math.isfinite(val):
                         continue
                     sb3_logger.record(tb_key, val)
-            except Exception:  # pragma: no cover - defensive (logger quirks)
+            except Exception as exc:  # pragma: no cover - defensive (logger quirks)
+                if self._strict_tensorboard_validation:
+                    raise RuntimeError(
+                        "TensorBoard validation scalar logging failed "
+                        f"(num_timesteps={num_timesteps})."
+                    ) from exc
                 logger.warning(
                     "rl.callbacks: failed to push validation scalars to "
                     "TensorBoard; continuing.",
@@ -1755,6 +2020,11 @@ def _make_validation_callback_class() -> Any:
             score: float,
             aggregate: Mapping[str, Any],
         ) -> Path:
+            if str(self._config.run_mode) == "cloud_final_1m":
+                raise RuntimeError(
+                    "Refusing to write best_validation_model.zip during "
+                    "cloud_final_1m (diagnostic run must not mutate best checkpoint)."
+                )
             best = self._paths.best_model_path
             self.model.save(str(best.with_suffix("")))
             if not best.is_file():
@@ -2097,6 +2367,17 @@ def ProgressUpdateCallback(*args: Any, **kwargs: Any) -> Any:
     return cls(*args, **kwargs)
 
 
+def HundredKTimestepProgressCallback(*args: Any, **kwargs: Any) -> Any:
+    cls = _make_hundred_k_progress_callback_class()
+    return cls(*args, **kwargs)
+
+
+def TimestepTargetCallback(*args: Any, **kwargs: Any) -> Any:
+    """Hard-stop when SB3 timesteps reach the rollout-rounded total."""
+    cls = _make_timestep_target_callback_class()
+    return cls(*args, **kwargs)
+
+
 def PeriodicCheckpointCallback(*args: Any, **kwargs: Any) -> Any:
     """Lazy constructor for the SB3 periodic checkpoint callback (Step 9)."""
     cls = _make_checkpoint_callback_class()
@@ -2129,6 +2410,10 @@ def build_training_callbacks(
     run_start_time: Optional[float] = None,
     include_numerical_emergency_stop: Optional[bool] = None,
     extra_callbacks: Optional[Sequence[Any]] = None,
+    diagnostics: Optional[Any] = None,
+    strict_tensorboard_validation: Optional[bool] = None,
+    effective_total_for_guard: Optional[int] = None,
+    rollout_batch_for_guard: Optional[int] = None,
 ) -> Any:
     """Compose Steps 9 + 10 + 11 callbacks into a SB3 ``CallbackList``.
 
@@ -2181,6 +2466,19 @@ def build_training_callbacks(
             int(config.progress.short_run_threshold),
         )
 
+    strict_tb = bool(strict_tensorboard_validation) if (
+        strict_tensorboard_validation is not None
+    ) else (diagnostics is not None)
+
+    eff_guard = effective_total_for_guard
+    if eff_guard is None and diagnostics is not None:
+        eff_guard = int(getattr(diagnostics, "effective_total_timesteps", 0) or 0)
+    roll_guard = (
+        int(rollout_batch_for_guard)
+        if rollout_batch_for_guard is not None
+        else int(config.hyperparams.rollout_total_batch_size)
+    )
+
     callbacks: List[Any] = []
     progress_cb: Optional[Any] = None
     if bool(config.progress.enabled):
@@ -2191,12 +2489,22 @@ def build_training_callbacks(
         )
         callbacks.append(progress_cb)
 
+    if bool(getattr(config.progress, "hundred_k_progress_enabled", True)):
+        callbacks.append(
+            HundredKTimestepProgressCallback(
+                config,
+                cp,
+                total_timesteps=target,
+            )
+        )
+
     if bool(config.checkpoint.enabled):
         callbacks.append(
             PeriodicCheckpointCallback(
                 config,
                 cp,
                 progress_callback=progress_cb,
+                diagnostics=diagnostics,
             )
         )
 
@@ -2207,6 +2515,8 @@ def build_training_callbacks(
                 cp,
                 env_factory=validation_env_factory,
                 progress_callback=progress_cb,
+                diagnostics=diagnostics,
+                strict_tensorboard_validation=strict_tb,
             )
         )
 
@@ -2226,5 +2536,14 @@ def build_training_callbacks(
 
     if extra_callbacks:
         callbacks.extend(list(extra_callbacks))
+
+    if eff_guard is not None and int(eff_guard) > 0:
+        callbacks.append(
+            TimestepTargetCallback(
+                int(eff_guard),
+                int(roll_guard),
+                diagnostics=diagnostics,
+            )
+        )
 
     return CallbackList(callbacks)

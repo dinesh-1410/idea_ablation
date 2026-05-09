@@ -46,9 +46,8 @@ if str(_REPO_ROOT) not in sys.path:
 
 from src.rl.cloud_final_runner import (  # noqa: E402  (import after sys.path mutation)
     CloudFinalRunSpec,
-    run_cloud_final_training,
+    main_cloud_script,
 )
-from src.rl.smoke_runner import ensure_tensorboard_for_sb3  # noqa: E402
 
 CLOUD_FINAL_1M_SPEC: CloudFinalRunSpec = CloudFinalRunSpec(
     script_name="train_ppo_cloud_1m.py",
@@ -67,9 +66,10 @@ CLOUD_FINAL_1M_SPEC: CloudFinalRunSpec = CloudFinalRunSpec(
     test_eval_output_subdir="final_evaluation_1m",
 )
 
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    ensure_tensorboard_for_sb3()
-    return run_cloud_final_training(CLOUD_FINAL_1M_SPEC, argv=argv)
+    """Delegates to :func:`main_cloud_script` so traceback files are always written."""
+    return main_cloud_script(CLOUD_FINAL_1M_SPEC, argv=argv, repo_root=_REPO_ROOT)
 
 
 if __name__ == "__main__":

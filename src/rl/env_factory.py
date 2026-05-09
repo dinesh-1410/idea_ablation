@@ -491,6 +491,7 @@ def _build_base_hovorka_env(
     split: str,
     env_rank: int,
     n_envs: int,
+    suppress_glucose_range_warnings: bool = False,
 ) -> HovorkaGymEnv:
     """Construct the underlying :class:`HovorkaGymEnv` (no patient/day yet).
 
@@ -504,6 +505,7 @@ def _build_base_hovorka_env(
         max_episode_steps=DEFAULT_MAX_EPISODE_STEPS,
         basal_json_path=DEFAULT_BASAL_JSON_PATH,
         env_diagnostic_label=f"split={split} rank={env_rank} n_envs={n_envs}",
+        suppress_glucose_range_warnings=suppress_glucose_range_warnings,
     )
 
 
@@ -608,6 +610,7 @@ def make_env(
         if pair_list_override is not None
         else None
     )
+    captured_suppress_gr: bool = bool(config.logging.suppress_glucose_range_warnings)
 
     def _init() -> gym.Env:
         if captured_pair_override is not None:
@@ -631,6 +634,7 @@ def make_env(
             split=captured_split,
             env_rank=captured_rank,
             n_envs=captured_n_envs,
+            suppress_glucose_range_warnings=captured_suppress_gr,
         )
         patient_day_env = PatientDayHovorkaEnv(
             base_env,

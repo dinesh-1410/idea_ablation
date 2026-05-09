@@ -45,9 +45,27 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from src.rl.cloud_diagnostics import (
+    CloudRunDiagnostics,
+    PHASE_CLEANUP,
+    PHASE_CONFIG_RESOLUTION,
+    PHASE_ENV_CONSTRUCTION,
+    PHASE_FINAL_MODEL_SAVE,
+    PHASE_FINAL_TEST_EVALUATION,
+    PHASE_MODEL_CREATION,
+    PHASE_PDF_REPORT_GENERATION,
+    PHASE_STARTUP,
+    PHASE_TRAINING,
+    collect_torch_device_probe,
+    cuda_cpu_mismatch_warning_dict,
+    default_failure_traceback_path,
+    write_failure_traceback_file,
+)
 from src.rl.callbacks import (
     CheckpointPaths,
+    aggregate_glucose_range_stats_from_vec_env,
     build_training_callbacks,
+    format_glucose_range_summary_banner,
     remaining_timesteps_for_resume,
     resolve_checkpoint_paths,
     resolve_checkpoint_to_load,
@@ -104,6 +122,7 @@ __all__ = [
     "format_run_complete_banner",
     "format_run_failed_banner",
     "format_startup_summary",
+    "main_cloud_script",
     "resolve_cloud_final_config",
     "run_cloud_final_training",
 ]
@@ -279,6 +298,16 @@ def build_cli_parser(spec: CloudFinalRunSpec) -> argparse.ArgumentParser:
         help="Disable per-rank action/safety logging for this run.",
     )
     parser.add_argument(
+        "--show-glucose-range-warnings",
+        action="store_true",
+        default=False,
+        dest="show_glucose_range_warnings",
+        help=(
+            "Log soft glucose band (40–400 mg/dL) warnings each env step "
+            "(very noisy). Default suppresses them for readable cloud logs."
+        ),
+    )
+    parser.add_argument(
         "--verbose",
         type=int,
         default=1,
@@ -316,12 +345,45 @@ def build_cli_parser(spec: CloudFinalRunSpec) -> argparse.ArgumentParser:
             "missing."
         ),
     )
+    parser.add_argument(
+        "--debug-total-timesteps",
+        type=int,
+        default=None,
+        help=(
+            "Diagnostic override for the requested training horizon (still "
+            "rollout-rounded to SB3 totals). Intended for short cloud-debug "
+            "runs without editing the script constant."
+        ),
+    )
     return parser
 
 
 # -----------------------------------------------------------------------------
 # Config resolution
 # -----------------------------------------------------------------------------
+
+
+def resolve_cloud_dataset_paths_absolute(cfg: PPOConfig) -> None:
+    """Resolve project/generated JSON paths to absolute Paths for SubprocVecEnv."""
+
+    def _abs(p: Optional[Path]) -> Optional[Path]:
+        if p is None:
+            return None
+        return Path(p).resolve()
+
+    pc = cfg.paths
+    pc.project_root = Path(pc.project_root).resolve()
+    pc.generated_dataset_root = Path(pc.generated_dataset_root).resolve()
+    pc.experiment_output_root = Path(pc.experiment_output_root).resolve()
+    pc.train_patients_path = _abs(pc.train_patients_path)
+    pc.validation_patients_path = _abs(pc.validation_patients_path)
+    pc.test_patients_path = _abs(pc.test_patients_path)
+    pc.train_meal_day_schedule_path = _abs(pc.train_meal_day_schedule_path)
+    pc.validation_meal_day_schedule_path = _abs(pc.validation_meal_day_schedule_path)
+    pc.test_meal_day_schedule_path = _abs(pc.test_meal_day_schedule_path)
+    pc.train_patient_day_pairs_path = _abs(pc.train_patient_day_pairs_path)
+    pc.validation_patient_day_pairs_path = _abs(pc.validation_patient_day_pairs_path)
+    pc.test_patient_day_pairs_path = _abs(pc.test_patient_day_pairs_path)
 
 
 def _default_experiment_name(spec: CloudFinalRunSpec) -> str:
@@ -347,7 +409,10 @@ def resolve_cloud_final_config(
     if getattr(args, "device", None) is not None:
         cfg.training_device = str(args.device)
 
-    cfg.total_timesteps = int(spec.requested_total_timesteps)
+    requested_ts = int(spec.requested_total_timesteps)
+    if getattr(args, "debug_total_timesteps", None) is not None:
+        requested_ts = int(args.debug_total_timesteps)
+    cfg.total_timesteps = requested_ts
 
     cfg.checkpoint.checkpoint_freq_steps = int(spec.checkpoint_freq_steps)
     cfg.validation.validation_freq_steps = int(spec.validation_freq_steps)
@@ -367,6 +432,8 @@ def resolve_cloud_final_config(
 
     if getattr(args, "validation_episodes", None) is not None:
         cfg.validation.n_episodes = int(args.validation_episodes)
+    elif spec.run_mode == "cloud_final_1m":
+        cfg.validation.n_episodes = 10
 
     if getattr(args, "n_envs", None) is not None:
         n_envs_override = int(args.n_envs)
@@ -389,6 +456,8 @@ def resolve_cloud_final_config(
 
     if getattr(args, "no_action_logging", False):
         cfg.logging.log_actions = False
+    if getattr(args, "show_glucose_range_warnings", False):
+        cfg.logging.suppress_glucose_range_warnings = False
 
     cfg.__post_init__()
     # Re-assert the 1M invariant after __post_init__ has set the
@@ -398,6 +467,7 @@ def resolve_cloud_final_config(
     if spec.run_mode == "cloud_final_1m":
         cfg.validation.best_checkpoint_updates_enabled = False
     validate_ppo_config(cfg)
+    resolve_cloud_dataset_paths_absolute(cfg)
     return cfg
 
 
@@ -602,17 +672,26 @@ def format_run_failed_banner(
     failed_at_timestep: Optional[int],
     elapsed_seconds: float,
     error_message: str,
+    error_type: Optional[str] = None,
+    current_phase: Optional[str] = None,
+    traceback_path: Optional[Path] = None,
 ) -> str:
+    tb_disp = str(traceback_path) if traceback_path is not None else "n/a"
+    phase_disp = current_phase if current_phase is not None else "unknown"
+    type_disp = error_type if error_type is not None else "unknown"
     return "\n".join(
         [
             "[RUN FAILED]",
             f"Script: {spec.script_name}",
             f"Run mode: {run_mode}",
+            f"Current phase: {phase_disp}",
             "Failed at timestep: "
             f"{failed_at_timestep if failed_at_timestep is not None else 'unknown'}",
             f"Elapsed time before failure: "
             f"{_format_elapsed(float(elapsed_seconds))}",
-            f"Error: {error_message}",
+            f"Error type: {type_disp}",
+            f"Error message: {error_message}",
+            f"Traceback saved to: {tb_disp}",
         ]
     )
 
@@ -681,6 +760,17 @@ def build_run_summary(
     failed: bool = False,
     failure_message: Optional[str] = None,
     failure_at_step: Optional[int] = None,
+    diagnostics_summary: Optional[Dict[str, Any]] = None,
+    device_probe: Optional[Dict[str, Any]] = None,
+    training_status: str = "UNKNOWN",
+    test_eval_status: str = "UNKNOWN",
+    pdf_status: str = "UNKNOWN",
+    failure_phase: Optional[str] = None,
+    actual_vec_env_class: Optional[str] = None,
+    fallback_to_dummy_vec_env: bool = False,
+    traceback_path: Optional[str] = None,
+    validation_n_episodes_effective: Optional[int] = None,
+    glucose_range_summary: Optional[Dict[str, int]] = None,
 ) -> Dict[str, Any]:
     avg_speed = (
         float(completed_total) / float(elapsed_seconds)
@@ -733,7 +823,16 @@ def build_run_summary(
             if plan is not None
             else None
         ),
-        "vec_env_type": "SubprocVecEnv",
+        "vec_env_type": str(actual_vec_env_class or "SubprocVecEnv"),
+        "actual_vec_env_class": actual_vec_env_class,
+        "fallback_to_dummy_vec_env": bool(fallback_to_dummy_vec_env),
+        "training_status": str(training_status),
+        "test_eval_status": str(test_eval_status),
+        "pdf_status": str(pdf_status),
+        "failure_phase": failure_phase,
+        "device_probe": device_probe,
+        "traceback_path": traceback_path,
+        "validation_n_episodes_effective": validation_n_episodes_effective,
         "elapsed_seconds": float(elapsed_seconds),
         "elapsed_hhmmss": _format_elapsed(float(elapsed_seconds)),
         "average_steps_per_second": avg_speed,
@@ -758,6 +857,20 @@ def build_run_summary(
         "failure_at_timestep": failure_at_step,
         "saved_at_utc": datetime.now(timezone.utc).isoformat(),
     }
+    if glucose_range_summary is not None:
+        payload["glucose_below_40_count"] = int(
+            glucose_range_summary.get("glucose_below_40_count", 0)
+        )
+        payload["glucose_above_400_count"] = int(
+            glucose_range_summary.get("glucose_above_400_count", 0)
+        )
+        payload["glucose_range_warning_suppressed_count"] = int(
+            glucose_range_summary.get(
+                "glucose_range_warning_suppressed_count", 0
+            )
+        )
+    if diagnostics_summary:
+        payload["diagnostics_timing"] = diagnostics_summary
     return payload
 
 
@@ -1078,6 +1191,61 @@ def _close_vec_env_quietly(vec_env: Any) -> None:
         )
 
 
+def main_cloud_script(
+    spec: CloudFinalRunSpec,
+    argv: Optional[Sequence[str]] = None,
+    *,
+    repo_root: Optional[Path] = None,
+) -> int:
+    """Top-level ``main`` for :mod:`scripts.train_ppo_cloud_1m` / ``5m`` / debug.
+
+    Catches uncaught exceptions that occur before or outside the inner
+    :func:`run_cloud_final_training` handler (e.g. config resolution, early
+    I/O) and still writes traceback text to ``<repo>/logs/run_failure_traceback.txt``.
+    """
+    root = repo_root if repo_root is not None else Path(__file__).resolve().parents[2]
+    t0 = time.time()
+    try:
+        from src.rl.smoke_runner import ensure_tensorboard_for_sb3
+
+        ensure_tensorboard_for_sb3()
+        return int(run_cloud_final_training(spec, argv=argv))
+    except SystemExit as exc:
+        code = exc.code
+        if code is None:
+            raise
+        if isinstance(code, int):
+            return code
+        if isinstance(code, (str, bytes)):
+            return 1
+        return 1
+    except BaseException as exc:
+        elapsed = time.time() - t0
+        tb_text = traceback.format_exc()
+        log_dir = root / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        out_path = log_dir / "run_failure_traceback.txt"
+        try:
+            out_path.write_text(tb_text, encoding="utf-8")
+            path_for_banner: Optional[Path] = out_path
+        except OSError:
+            path_for_banner = None
+        print(
+            format_run_failed_banner(
+                spec=spec,
+                run_mode=spec.run_mode,
+                failed_at_timestep=None,
+                elapsed_seconds=elapsed,
+                error_message=str(exc),
+                error_type=type(exc).__name__,
+                current_phase="startup_or_pre_runner",
+                traceback_path=path_for_banner,
+            ),
+            flush=True,
+        )
+        return 1
+
+
 def run_cloud_final_training(
     spec: CloudFinalRunSpec,
     argv: Optional[Sequence[str]] = None,
@@ -1100,7 +1268,7 @@ def run_cloud_final_training(
 
     cfg = resolve_cloud_final_config(spec, args)
     overshoot = compute_overshoot_summary(
-        requested_total_timesteps=int(spec.requested_total_timesteps),
+        requested_total_timesteps=int(cfg.total_timesteps),
         rollout_total_batch_size=int(spec.rollout_total_batch_size),
     )
     cfg.sb3_total_timesteps_target = int(overshoot.effective_total_timesteps)
@@ -1111,6 +1279,10 @@ def run_cloud_final_training(
     paths = resolve_checkpoint_paths(cfg)
     paths.ensure_directories()
     save_ppo_config_snapshot(cfg, paths.config_snapshot_path)
+
+    diagnostics = CloudRunDiagnostics()
+    diagnostics.effective_total_timesteps = int(overshoot.effective_total_timesteps)
+    diagnostics.rollout_total_batch_size = int(overshoot.rollout_total_batch_size)
 
     start_time = time.time()
     start_iso = datetime.now(timezone.utc).isoformat()
@@ -1127,22 +1299,60 @@ def run_cloud_final_training(
     plan: Any = None
     vec_env: Any = None
     trainer: Optional[PPOTrainer] = None
-    callback_list: Any = None
+    callback_list: Any = None  # set only when model.learn runs
     exit_code: int = 0
+    failure_phase: Optional[str] = None
+    actual_vec_class: Optional[str] = None
+    fallback_dummy: bool = False
+    device_probe_data: Dict[str, Any] = {}
+    traceback_file_written: Optional[str] = None
+    training_status_out: str = "FAILED"
+    test_eval_status_out: str = "SKIPPED"
+    pdf_status_out: str = "SKIPPED"
+    te_result_holder: Dict[str, Any] = {}
+    glucose_range_summary: Dict[str, int] = {}
 
     try:
+        diagnostics.set_phase(PHASE_ENV_CONSTRUCTION)
+        t_env = time.perf_counter()
         vec_env, plan = build_cloud_subproc_vec_env(
             cfg,
             split="train",
             log_dir=paths.experiment_root / "logs",
             use_monitor=True,
         )
-        if type(vec_env).__name__ != "SubprocVecEnv":
+        env_dt = time.perf_counter() - t_env
+        actual_vec_class = type(vec_env).__name__
+        fallback_dummy = actual_vec_class != "SubprocVecEnv"
+        if fallback_dummy:
             raise RuntimeError(
-                "Cloud-final runs require SubprocVecEnv; the cloud builder "
-                f"returned {type(vec_env).__name__}. Refusing to silently "
-                "fall back to DummyVecEnv."
+                f"Cloud-final runs require SubprocVecEnv; got {actual_vec_class!r} "
+                f"(fallback_to_dummy_vec_env=True is not allowed)."
             )
+        env_line = (
+            f"[TIMER] env construction took {env_dt:.3f}s "
+            f"({actual_vec_class}, n_envs={plan.n_envs}, n_steps={plan.n_steps})"
+        )
+        print(env_line, flush=True)
+        pline = paths.progress_log_path
+        if bool(cfg.progress.log_to_file) and pline is not None:
+            pline.parent.mkdir(parents=True, exist_ok=True)
+            with pline.open("a", encoding="utf-8") as fh:
+                fh.write(env_line + "\n")
+
+        print(
+            "[CLOUD VECTORIZATION]\n"
+            f"  vec_env_class: {actual_vec_class}\n"
+            f"  available_cpus: {plan.available_cpus}\n"
+            f"  usable_workers: {plan.usable_workers}\n"
+            f"  chosen n_envs: {plan.n_envs}\n"
+            f"  chosen n_steps: {plan.n_steps}\n"
+            f"  n_envs * n_steps: {plan.n_envs * plan.n_steps}\n"
+            f"  rollout_total_batch_size: {plan.rollout_total_batch_size}\n"
+            f"  subproc_start_method: {plan.subproc_start_method}\n"
+            f"  fallback_to_dummy_vec_env: {fallback_dummy}\n",
+            flush=True,
+        )
         # Pin n_envs/n_steps from the plan so PPO's rollout shape matches
         # the cloud builder's choice. Without this, PPOTrainer falls back
         # to local_n_steps=12288 and SB3 stops one rollout in.
@@ -1158,6 +1368,30 @@ def run_cloud_final_training(
         cfg.__post_init__()
         validate_ppo_config(cfg)
 
+        n_val_ep = cfg.validation.n_episodes
+        print(
+            "[VALIDATION SETTINGS]\n"
+            f"  validation episodes (config): {n_val_ep!r}\n"
+            f"  validation freq: {spec.validation_freq_steps:,}\n"
+            f"  best_checkpoint_updates_enabled: "
+            f"{cfg.validation.best_checkpoint_updates_enabled}\n",
+            flush=True,
+        )
+        print(
+            "[ACTION LOGGING]\n"
+            f"  log_actions: {cfg.logging.log_actions}\n"
+            f"  log_early_actions: {cfg.logging.log_early_actions} "
+            f"(first {cfg.logging.early_action_log_steps} steps per env rank)\n",
+            flush=True,
+        )
+        print(
+            "[GLUCOSE RANGE LOGGING]\n"
+            f"  suppress_glucose_range_warnings: "
+            f"{cfg.logging.suppress_glucose_range_warnings}\n",
+            flush=True,
+        )
+
+        device_probe_data = collect_torch_device_probe(str(cfg.training_device))
         startup = format_startup_summary(
             spec=spec,
             cfg=cfg,
@@ -1169,7 +1403,15 @@ def run_cloud_final_training(
         print(startup, flush=True)
         logger.info("rl.cloud_final_runner: %s", startup.replace("\n", " | "))
 
-        # Resolve resume target (may be None for fresh runs).
+        rte = getattr(args, "run_test_eval", None)
+        want_te = bool(spec.auto_run_test_eval) if rte is None else bool(rte)
+        print(
+            f"[TEST EVAL] run after training: "
+            f"{'YES' if want_te else 'NO (skip)'}\n",
+            flush=True,
+        )
+
+        diagnostics.set_phase(PHASE_MODEL_CREATION)
         resume_path = resolve_checkpoint_to_load(cfg, paths=paths)
         if resume_path is not None:
             print(
@@ -1192,6 +1434,26 @@ def run_cloud_final_training(
             )
             trainer.build_model(apply_initial_bias=True)
 
+        try:
+            device_probe_data["model_device"] = str(trainer.model.device)
+        except Exception:
+            pass
+
+        probe_line = (
+            f"[DEVICE] config.training_device={cfg.training_device} "
+            f"torch.cuda_available={device_probe_data.get('torch_cuda_available')} "
+            f"cuda_count={device_probe_data.get('torch_cuda_device_count')}"
+        )
+        if device_probe_data.get("torch_cuda_device_name_0"):
+            probe_line += f" cuda0={device_probe_data.get('torch_cuda_device_name_0')}"
+        if device_probe_data.get("model_device"):
+            probe_line += f" model.device={device_probe_data.get('model_device')}"
+        print(probe_line, flush=True)
+        cw = cuda_cpu_mismatch_warning_dict(device_probe_data)
+        if cw:
+            device_probe_data.update(cw)
+            print(cw["cuda_cpu_mismatch_warning"], flush=True)
+
         already_trained = int(getattr(trainer.model, "num_timesteps", 0))
         remaining = remaining_timesteps_for_resume(
             cfg,
@@ -1206,7 +1468,10 @@ def run_cloud_final_training(
                 flush=True,
             )
             completed_total = int(already_trained)
+            training_status_out = "COMPLETE"
         else:
+            diagnostics.set_phase(PHASE_TRAINING)
+            diagnostics.training_wall_start = time.perf_counter()
             callback_list = build_training_callbacks(
                 cfg,
                 paths=paths,
@@ -1215,6 +1480,7 @@ def run_cloud_final_training(
                 include_numerical_emergency_stop=bool(
                     cfg.emergency_stop.enabled
                 ),
+                diagnostics=diagnostics,
             )
 
             tb_log_name = cfg.experiment_name or spec.run_mode
@@ -1224,8 +1490,11 @@ def run_cloud_final_training(
                 tb_log_name=str(tb_log_name),
                 reset_num_timesteps=(resume_path is None),
             )
+            diagnostics.training_wall_end = time.perf_counter()
             completed_total = int(getattr(trainer.model, "num_timesteps", 0))
+            training_status_out = "COMPLETE"
 
+        diagnostics.set_phase(PHASE_FINAL_MODEL_SAVE)
         # Save final + latest models.
         final_target = paths.checkpoint_dir / "final_model.zip"
         trainer.save(final_target.with_suffix(""))
@@ -1253,11 +1522,22 @@ def run_cloud_final_training(
     except KeyboardInterrupt:
         end_iso = datetime.now(timezone.utc).isoformat()
         elapsed = time.time() - start_time
+        failure_phase = diagnostics.phase
         completed_total = int(
             getattr(trainer.model, "num_timesteps", 0) if trainer else 0
         )
+        diagnostics.note_timesteps(completed_total)
         failure_message = "interrupted by user (KeyboardInterrupt)"
         failure_at_step = completed_total
+        tb_text = traceback.format_exc()
+        try:
+            tb_path = write_failure_traceback_file(
+                paths.experiment_root,
+                f"{tb_text}\nphase={failure_phase}\n",
+            )
+            traceback_file_written = str(tb_path)
+        except Exception:
+            traceback_file_written = None
         print(
             format_run_failed_banner(
                 spec=spec,
@@ -1265,6 +1545,11 @@ def run_cloud_final_training(
                 failed_at_timestep=failure_at_step,
                 elapsed_seconds=elapsed,
                 error_message=failure_message,
+                error_type="KeyboardInterrupt",
+                current_phase=failure_phase,
+                traceback_path=Path(traceback_file_written)
+                if traceback_file_written
+                else None,
             ),
             flush=True,
         )
@@ -1272,11 +1557,22 @@ def run_cloud_final_training(
     except Exception as exc:  # pragma: no cover - propagated to user
         end_iso = datetime.now(timezone.utc).isoformat()
         elapsed = time.time() - start_time
+        failure_phase = diagnostics.phase
         completed_total = int(
             getattr(trainer.model, "num_timesteps", 0) if trainer else 0
         )
+        diagnostics.note_timesteps(completed_total)
         failure_message = f"{type(exc).__name__}: {exc}"
         failure_at_step = completed_total
+        tb_text = traceback.format_exc()
+        try:
+            tb_path = write_failure_traceback_file(
+                paths.experiment_root,
+                f"{tb_text}\nphase={failure_phase}\n",
+            )
+            traceback_file_written = str(tb_path)
+        except Exception:
+            traceback_file_written = None
         print(
             format_run_failed_banner(
                 spec=spec,
@@ -1284,20 +1580,73 @@ def run_cloud_final_training(
                 failed_at_timestep=failure_at_step,
                 elapsed_seconds=elapsed,
                 error_message=failure_message,
+                error_type=type(exc).__name__,
+                current_phase=failure_phase,
+                traceback_path=Path(traceback_file_written)
+                if traceback_file_written
+                else default_failure_traceback_path(paths.experiment_root),
             ),
             flush=True,
         )
         traceback.print_exc()
         exit_code = 1
     finally:
+        if vec_env is not None:
+            try:
+                glucose_range_summary = aggregate_glucose_range_stats_from_vec_env(
+                    vec_env
+                )
+            except Exception:
+                glucose_range_summary = {}
         _close_vec_env_quietly(vec_env)
 
     if end_iso is None:
         end_iso = datetime.now(timezone.utc).isoformat()
     elapsed_seconds = time.time() - start_time
 
+    print(format_glucose_range_summary_banner(glucose_range_summary), flush=True)
+
     best_model_path, best_validation_score = _read_best_validation_metadata(
         paths
+    )
+
+    if exit_code == 0:
+        rte_flag = getattr(args, "run_test_eval", None)
+        want_test_eval = (
+            bool(spec.auto_run_test_eval) if rte_flag is None else bool(rte_flag)
+        )
+        try:
+            diagnostics.set_phase(PHASE_FINAL_TEST_EVALUATION)
+            te_result = run_post_training_test_evaluation(
+                spec=spec,
+                cfg=cfg,
+                paths=paths,
+                args=args,
+                run_test_eval=want_test_eval,
+                device_override=getattr(args, "device", None),
+            )
+            te_result_holder = dict(te_result)
+            test_eval_status_out = str(te_result.get("status") or "UNKNOWN")
+            if test_eval_status_out == "COMPLETE":
+                diagnostics.set_phase(PHASE_PDF_REPORT_GENERATION)
+                pdf_status_out = (
+                    "COMPLETE" if te_result.get("pdf_path") else "FAILED"
+                )
+            elif test_eval_status_out == "SKIPPED":
+                pdf_status_out = "SKIPPED"
+            else:
+                pdf_status_out = "FAILED"
+        except Exception as exc:
+            test_eval_status_out = "FAILED"
+            pdf_status_out = "FAILED"
+            logger.error(
+                "rl.cloud_final_runner: post-training evaluation failed: %s",
+                exc,
+                exc_info=True,
+            )
+    diag_timing = diagnostics.to_summary_dict(
+        total_elapsed_seconds=float(elapsed_seconds),
+        completed_timesteps=int(completed_total),
     )
 
     run_summary = build_run_summary(
@@ -1320,28 +1669,27 @@ def run_cloud_final_training(
         failed=(exit_code not in (0,)),
         failure_message=failure_message,
         failure_at_step=failure_at_step,
+        diagnostics_summary=diag_timing,
+        device_probe=device_probe_data,
+        training_status=training_status_out,
+        test_eval_status=test_eval_status_out,
+        pdf_status=pdf_status_out,
+        failure_phase=failure_phase,
+        actual_vec_env_class=actual_vec_class,
+        fallback_to_dummy_vec_env=fallback_dummy,
+        traceback_path=traceback_file_written,
+        validation_n_episodes_effective=(
+            int(cfg.validation.n_episodes)
+            if isinstance(cfg.validation.n_episodes, int)
+            else None
+        ),
+        glucose_range_summary=glucose_range_summary,
     )
     save_run_summary(run_summary, paths.experiment_root)
 
-    test_eval_status: Optional[str] = None
-    test_eval_pdf_path: Optional[Path] = None
-    if exit_code == 0:
-        rte_flag = getattr(args, "run_test_eval", None)
-        want_test_eval = (
-            bool(spec.auto_run_test_eval) if rte_flag is None else bool(rte_flag)
-        )
-        te_result = run_post_training_test_evaluation(
-            spec=spec,
-            cfg=cfg,
-            paths=paths,
-            args=args,
-            run_test_eval=want_test_eval,
-            device_override=getattr(args, "device", None),
-        )
-        test_eval_status = str(te_result.get("status") or "UNKNOWN")
-        pdf_p = te_result.get("pdf_path")
-        if pdf_p:
-            test_eval_pdf_path = Path(pdf_p)
+    banner_pdf: Optional[Path] = None
+    if exit_code == 0 and te_result_holder.get("pdf_path"):
+        banner_pdf = Path(str(te_result_holder["pdf_path"]))
 
     if exit_code == 0:
         print(
@@ -1358,8 +1706,8 @@ def run_cloud_final_training(
                 latest_model_path=latest_model_path,
                 best_model_path=best_model_path,
                 best_validation_score=best_validation_score,
-                test_eval_status=test_eval_status,
-                test_eval_pdf_path=test_eval_pdf_path,
+                test_eval_status=test_eval_status_out,
+                test_eval_pdf_path=banner_pdf,
             ),
             flush=True,
         )

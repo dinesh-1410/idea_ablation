@@ -163,6 +163,8 @@ def assess_step(
     solver_success: bool,
     insulin_u_per_h: float,
     meal_carbs_g: float,
+    *,
+    log_glucose_out_of_band_warning: bool = True,
 ) -> SafetyFlags:
     """Build a ``SafetyFlags`` object summarising the post-step health.
 
@@ -209,10 +211,13 @@ def assess_step(
                 f"catastrophic glucose ({glucose_mgdl:.1f} mg/dL)"
             )
         elif not flags.glucose_in_warning_band:
-            logger.warning(
-                "Glucose %.1f mg/dL outside warning band [%.0f, %.0f]",
-                glucose_mgdl, MIN_GLUCOSE_MGDL_WARNING, MAX_GLUCOSE_MGDL_WARNING,
-            )
+            if log_glucose_out_of_band_warning:
+                logger.warning(
+                    "Glucose %.1f mg/dL outside warning band [%.0f, %.0f]",
+                    glucose_mgdl,
+                    MIN_GLUCOSE_MGDL_WARNING,
+                    MAX_GLUCOSE_MGDL_WARNING,
+                )
     else:
         flags.glucose_in_warning_band = False
         flags.glucose_catastrophic = True
