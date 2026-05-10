@@ -621,6 +621,75 @@ def test_save_evaluation_metadata_writes_required_fields(tmp_path: Path) -> None
     assert parsed["frame_stack_length"] == 48
     assert parsed["stacked_obs_dim"] == 672
     assert parsed["safety_shield_enabled"] is True
+    assert parsed["test_evaluation_checkpoint_used"] == "best_validation"
+
+
+def test_build_evaluation_metadata_best_validation_score_and_checkpoint_fields(
+    tmp_path: Path,
+) -> None:
+    md0 = build_evaluation_metadata(
+        model_path=tmp_path / "m.zip",
+        model_source="final",
+        test_split_path=tmp_path / "p.json",
+        n_test_episodes=1,
+        evaluation_seed=1,
+        output_dir=tmp_path,
+        best_validation_score=None,
+        best_validation_checkpoint_path=Path("some/model.zip"),
+    )
+    assert md0["best_validation_score"] is None
+    assert Path(md0["best_validation_checkpoint_path"]).name == "model.zip"
+    assert md0["test_evaluation_checkpoint_used"] == "final"
+    assert Path(md0["test_evaluation_checkpoint_path"]) == tmp_path / "m.zip"
+
+    md1 = build_evaluation_metadata(
+        model_path=tmp_path / "m.zip",
+        model_source="best_validation",
+        test_split_path=tmp_path / "p.json",
+        n_test_episodes=1,
+        evaluation_seed=1,
+        output_dir=tmp_path,
+        best_validation_score=57.535,
+        best_validation_checkpoint_path=Path("chk/best_validation_model.zip"),
+    )
+    assert md1["best_validation_score"] == pytest.approx(57.535)
+
+    md_np = build_evaluation_metadata(
+        model_path=tmp_path / "m.zip",
+        model_source="latest",
+        test_split_path=tmp_path / "p.json",
+        n_test_episodes=1,
+        evaluation_seed=1,
+        output_dir=tmp_path,
+        best_validation_score=np.float32(12.5),
+    )
+    assert md_np["best_validation_score"] == pytest.approx(12.5)
+
+    with pytest.raises(TypeError, match="best_validation_score"):
+        build_evaluation_metadata(
+            model_path=tmp_path / "m.zip",
+            model_source="final",
+            test_split_path=tmp_path / "p.json",
+            n_test_episodes=1,
+            evaluation_seed=1,
+            output_dir=tmp_path,
+            best_validation_score=Path("wrong.zip"),
+        )
+
+
+def test_build_evaluation_metadata_rejects_posixpath_as_validation_timestep(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(TypeError, match="validation_checkpoint_timestep"):
+        build_evaluation_metadata(
+            model_path=tmp_path / "m.zip",
+            model_source="final",
+            test_split_path=tmp_path / "p.json",
+            n_test_episodes=1,
+            evaluation_seed=1,
+            output_dir=tmp_path,
+            validation_checkpoint_timestep=Path("bad.zip"),
+        )
 
 
 # -----------------------------------------------------------------------------

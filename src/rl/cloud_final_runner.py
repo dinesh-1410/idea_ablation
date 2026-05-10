@@ -811,6 +811,8 @@ def build_run_summary(
     last_validation_timestep: Optional[int] = None,
     pdf_report_saved_path: Optional[str] = None,
     report_generation_error: Optional[str] = None,
+    metadata_report_status: str = "UNKNOWN",
+    metadata_report_error: Optional[str] = None,
 ) -> Dict[str, Any]:
     avg_speed = (
         float(completed_total) / float(elapsed_seconds)
@@ -869,6 +871,7 @@ def build_run_summary(
         "training_status": str(training_status),
         "test_eval_status": str(test_eval_status),
         "pdf_status": str(pdf_status),
+        "metadata_report_status": str(metadata_report_status),
         "failure_phase": failure_phase,
         "device_probe": device_probe,
         "traceback_path": traceback_path,
@@ -922,6 +925,7 @@ def build_run_summary(
         "pdf_report_generation": str(pdf_status),
         "pdf_report_path": pdf_report_saved_path,
         "report_generation_error": report_generation_error,
+        "metadata_report_error": metadata_report_error,
         "failed": bool(failed),
         "failure_message": failure_message,
         "failure_at_timestep": failure_at_step,
@@ -1035,10 +1039,13 @@ def run_post_training_test_evaluation(
         "pdf_report_status": None,
         "evaluation_status": None,
         "pdf_report_error": None,
+        "metadata_report_status": None,
+        "metadata_report_error": None,
     }
     if not run_test_eval:
         out["pdf_report_status"] = "SKIPPED"
         out["evaluation_status"] = "SKIPPED"
+        out["metadata_report_status"] = "SKIPPED"
         return out
 
     allow_fb = bool(spec.test_eval_allow_fallback_to_final) and not bool(
@@ -1132,10 +1139,14 @@ def run_post_training_test_evaluation(
         )
         timing.stop()
 
-        best_score, _best_path_unused = _read_best_validation_metadata(paths)
+        best_validation_checkpoint_path_meta, best_score_from_metadata = (
+            _read_best_validation_metadata(paths)
+        )
         hist_val_score, hist_val_ts = _read_last_validation_from_history(paths)
         report_best_validation = (
-            best_score if best_score is not None else hist_val_score
+            best_score_from_metadata
+            if best_score_from_metadata is not None
+            else hist_val_score
         )
 
         ppo_m, base_m = merge_paired_per_episode_deltas(ppo_eps, base_eps)
@@ -1159,56 +1170,13 @@ def run_post_training_test_evaluation(
             path=out_paths.aggregate_csv,
         )
 
-        meta = build_evaluation_metadata(
-            model_path=model_path,
-            model_source=model_source,
-            test_split_path=cfg.paths.test_patient_day_pairs_path,
-            n_test_episodes=int(DEFAULT_N_TEST_EPISODES),
-            evaluation_seed=int(cfg._effective_seed()),
-            output_dir=out_paths.output_dir,
-            base_obs_dim=int(cfg.observation.base_obs_dim),
-            frame_stack_length=int(cfg.observation.frame_stack_length),
-            stacked_obs_dim=int(cfg.observation.stacked_obs_dim),
-            action_bounds=bounds,
-            safety_shield_enabled=True,
-            deterministic_policy=True,
-            best_validation_score=report_best_validation,
-            validation_checkpoint_timestep=hist_val_ts,
-            extra={
-                "experiment_dir": str(paths.experiment_root),
-                "post_training_test_eval": True,
-                "run_mode": cfg.run_mode,
-                "script": spec.script_name,
-                "elapsed_seconds": float(timing.elapsed_seconds),
-                "elapsed_hhmmss": timing.elapsed_hhmmss,
-                "test_eval_checkpoint_type": str(model_source),
-                "test_eval_checkpoint_path": str(model_path),
-                "last_validation_score_from_history": hist_val_score,
-                "best_validation_metadata_score": best_score,
-            },
-        )
-        save_evaluation_metadata(meta, out_paths.metadata_json)
+        out["output_dir"] = eval_root
+        out["evaluation_status"] = "PASS"
 
-        plot_result = generate_all_plots(
-            per_step_rows=[r.to_row() for r in all_step],
-            per_episode_rows=all_ep,
-            plots_dir=out_paths.plots_dir,
-        )
-        aggregate_payload = {
-            "controllers": {DEFAULT_PPO_LABEL: ppo_agg, DEFAULT_BASELINE_LABEL: base_agg},
-            "ppo_minus_baseline": deltas,
-        }
-        generate_markdown_summary(
-            metadata=meta,
-            aggregate_payload=aggregate_payload,
-            per_episode_rows=all_ep,
-            plot_result=plot_result,
-            output_path=out_paths.summary_md,
-        )
         run_label = (
             "1M cloud-final"
             if spec.run_mode == "cloud_final_1m"
-            else "3M cloud-final"
+            else f"{spec.run_mode} cloud-final"
         )
         pairing_summary = {
             "n_unique_patients": 50,
@@ -1227,31 +1195,113 @@ def run_post_training_test_evaluation(
             "plots_dir": str(out_paths.plots_dir),
         }
 
-        out["output_dir"] = eval_root
-        out["evaluation_status"] = "PASS"
-        out["status"] = "COMPLETE"
+        meta: Optional[Dict[str, Any]] = None
+        plot_result: Any = None
+        aggregate_payload: Dict[str, Any] = {}
 
         try:
-            pdf_path = generate_pdf_report(
+            meta = build_evaluation_metadata(
+                model_path=model_path,
+                model_source=model_source,
+                test_split_path=cfg.paths.test_patient_day_pairs_path,
+                n_test_episodes=int(DEFAULT_N_TEST_EPISODES),
+                evaluation_seed=int(cfg._effective_seed()),
+                output_dir=out_paths.output_dir,
+                base_obs_dim=int(cfg.observation.base_obs_dim),
+                frame_stack_length=int(cfg.observation.frame_stack_length),
+                stacked_obs_dim=int(cfg.observation.stacked_obs_dim),
+                action_bounds=bounds,
+                safety_shield_enabled=True,
+                deterministic_policy=True,
+                best_validation_score=report_best_validation,
+                validation_checkpoint_timestep=hist_val_ts,
+                best_validation_checkpoint_path=best_validation_checkpoint_path_meta,
+                extra={
+                    "experiment_dir": str(paths.experiment_root),
+                    "post_training_test_eval": True,
+                    "run_mode": cfg.run_mode,
+                    "script": spec.script_name,
+                    "elapsed_seconds": float(timing.elapsed_seconds),
+                    "elapsed_hhmmss": timing.elapsed_hhmmss,
+                    "last_validation_score_from_history": hist_val_score,
+                    "best_validation_metadata_score": best_score_from_metadata,
+                    "best_validation_checkpoint_path_disk": (
+                        str(best_validation_checkpoint_path_meta)
+                        if best_validation_checkpoint_path_meta is not None
+                        else None
+                    ),
+                },
+            )
+            save_evaluation_metadata(meta, out_paths.metadata_json)
+
+            plot_result = generate_all_plots(
+                per_step_rows=[r.to_row() for r in all_step],
+                per_episode_rows=all_ep,
+                plots_dir=out_paths.plots_dir,
+            )
+            aggregate_payload = {
+                "controllers": {
+                    DEFAULT_PPO_LABEL: ppo_agg,
+                    DEFAULT_BASELINE_LABEL: base_agg,
+                },
+                "ppo_minus_baseline": deltas,
+            }
+            generate_markdown_summary(
                 metadata=meta,
                 aggregate_payload=aggregate_payload,
                 per_episode_rows=all_ep,
                 plot_result=plot_result,
-                pairing_summary=pairing_summary,
-                output_path=out_paths.pdf_report,
-                artefact_paths=artefact_paths,
+                output_path=out_paths.summary_md,
             )
-            out["pdf_path"] = pdf_path
-            out["pdf_report_status"] = "PASS" if pdf_path else "FAILED"
-            if not pdf_path:
-                out["pdf_report_error"] = "generate_pdf_report returned falsy path"
-        except Exception as pdf_exc:
-            out["pdf_path"] = None
-            out["pdf_report_status"] = "FAILED"
-            out["pdf_report_error"] = f"{type(pdf_exc).__name__}: {pdf_exc}"
+            out["metadata_report_status"] = "PASS"
+        except Exception as meta_exc:
+            out["metadata_report_status"] = "FAILED"
+            out["metadata_report_error"] = (
+                f"{type(meta_exc).__name__}: {meta_exc}"
+            )
             logger.exception(
-                "cloud_final_runner: PDF generation failed after successful test evaluation"
+                "cloud_final_runner: metadata / markdown / plots failed after "
+                "successful test-rollout artefacts (evaluation_status remains PASS)."
             )
+
+        out["status"] = "COMPLETE"
+
+        if meta is None:
+            out["pdf_report_status"] = "SKIPPED"
+            out["pdf_path"] = None
+            skip_reason = (
+                out.get("metadata_report_error") or "metadata unavailable"
+            )
+            out["pdf_report_error"] = (
+                f"PDF skipped ({skip_reason}); fix metadata/report prep first."
+            )
+        else:
+            try:
+                pdf_path = generate_pdf_report(
+                    metadata=meta,
+                    aggregate_payload=aggregate_payload,
+                    per_episode_rows=all_ep,
+                    plot_result=plot_result,
+                    pairing_summary=pairing_summary,
+                    output_path=out_paths.pdf_report,
+                    artefact_paths=artefact_paths,
+                )
+                out["pdf_path"] = pdf_path
+                out["pdf_report_status"] = "PASS" if pdf_path else "FAILED"
+                if not pdf_path:
+                    out["pdf_report_error"] = (
+                        "generate_pdf_report returned falsy path"
+                    )
+            except Exception as pdf_exc:
+                out["pdf_path"] = None
+                out["pdf_report_status"] = "FAILED"
+                out["pdf_report_error"] = (
+                    f"{type(pdf_exc).__name__}: {pdf_exc}"
+                )
+                logger.exception(
+                    "cloud_final_runner: PDF generation failed after successful "
+                    "test evaluation"
+                )
 
     except Exception as exc:
         out["status"] = "FAILED"
@@ -1260,6 +1310,8 @@ def run_post_training_test_evaluation(
         out["pdf_path"] = None
         out["error"] = str(exc)
         out["pdf_report_error"] = None
+        if out.get("metadata_report_status") is None:
+            out["metadata_report_status"] = "SKIPPED"
         logger.warning(
             "cloud_final_runner.run_post_training_test_evaluation failed: %s",
             exc,
@@ -1427,6 +1479,7 @@ def run_cloud_final_training(
     training_status_out: str = "FAILED"
     test_eval_status_out: str = "SKIPPED"
     pdf_status_out: str = "SKIPPED"
+    metadata_report_status_out: str = "SKIPPED"
     te_result_holder: Dict[str, Any] = {}
     glucose_range_summary: Dict[str, int] = {}
 
@@ -1753,11 +1806,15 @@ def run_cloud_final_training(
             pdf_status_out = str(
                 te_result_holder.get("pdf_report_status") or "UNKNOWN"
             )
+            metadata_report_status_out = str(
+                te_result_holder.get("metadata_report_status") or "UNKNOWN"
+            )
             if te_result_holder.get("evaluation_status") == "PASS":
                 diagnostics.set_phase(PHASE_PDF_REPORT_GENERATION)
         except Exception as exc:
             test_eval_status_out = "FAILED"
             pdf_status_out = "FAILED"
+            metadata_report_status_out = "FAILED"
             logger.error(
                 "rl.cloud_final_runner: post-training evaluation failed: %s",
                 exc,
@@ -1817,6 +1874,8 @@ def run_cloud_final_training(
             else None
         ),
         report_generation_error=te_result_holder.get("pdf_report_error"),
+        metadata_report_status=metadata_report_status_out,
+        metadata_report_error=te_result_holder.get("metadata_report_error"),
     )
     save_run_summary(run_summary, paths.experiment_root)
 
@@ -1841,6 +1900,12 @@ def run_cloud_final_training(
         )
         rpt_err_disp = te_result_holder.get("pdf_report_error")
         rpt_err_disp = str(rpt_err_disp) if rpt_err_disp else "n/a"
+        meta_rpt_disp = str(
+            te_result_holder.get("metadata_report_status")
+            or metadata_report_status_out
+        )
+        meta_err_disp = te_result_holder.get("metadata_report_error")
+        meta_err_disp = str(meta_err_disp) if meta_err_disp else "n/a"
         extra_summary = [
             "Run completion summary:",
             f"  Training completed: {'YES' if training_status_out == 'COMPLETE' else 'NO'}",
@@ -1850,6 +1915,8 @@ def run_cloud_final_training(
             f"  Test evaluation checkpoint used: {te_ck}",
             f"  Test evaluation checkpoint path: {te_path_disp}",
             f"  Final test evaluation: {test_eval_status_out}",
+            f"  Metadata / plots / markdown: {meta_rpt_disp}",
+            f"  Metadata/report prep error: {meta_err_disp}",
             f"  PDF/report generation: {pdf_rpt_disp}",
             f"  PDF report path: {pdf_path_disp}",
             f"  Report generation error: {rpt_err_disp}",

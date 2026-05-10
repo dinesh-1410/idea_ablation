@@ -1466,6 +1466,57 @@ def _resolve_git_commit() -> Optional[str]:
     return None
 
 
+def _require_metadata_path_kwarg(name: str, value: Union[str, Path]) -> str:
+    """Paths for evaluation metadata must be str or pathlib.Path."""
+    if isinstance(value, Path):
+        return str(value.expanduser())
+    if isinstance(value, str):
+        return str(Path(value))
+    raise TypeError(
+        f"{name} must be str or pathlib.Path, got {type(value)!r}: {value!r}"
+    )
+
+
+def _coerce_optional_metadata_int(name: str, value: Any) -> Optional[int]:
+    if value is None:
+        return None
+    if isinstance(value, Path):
+        raise TypeError(
+            f"{name} must be int-compatible or None, got pathlib.Path "
+            f"(likely a misplaced checkpoint path argument): {value!r}"
+        )
+    try:
+        return int(value)
+    except (TypeError, ValueError) as exc:
+        raise TypeError(
+            f"{name} must be int-convertible or None, got {type(value)!r}: "
+            f"{value!r}"
+        ) from exc
+
+
+def _coerce_optional_best_validation_score(
+    value: Optional[Any],
+) -> Optional[float]:
+    if value is None:
+        return None
+    if isinstance(value, Path):
+        raise TypeError(
+            "best_validation_score must be numeric or None; got pathlib.Path "
+            f"{value!r} — check callers for positional/keyword mismatches "
+            "(do not pass a checkpoint path here)."
+        )
+    if isinstance(value, bool):
+        raise TypeError(
+            f"best_validation_score must be numeric or None, got bool: {value!r}"
+        )
+    if isinstance(value, (int, float, np.integer, np.floating)):
+        return float(value)
+    raise TypeError(
+        "best_validation_score must be numeric or None, got "
+        f"{type(value)!r}: {value!r}"
+    )
+
+
 def build_evaluation_metadata(
     *,
     model_path: Union[str, Path],
@@ -1480,23 +1531,35 @@ def build_evaluation_metadata(
     action_bounds: Optional[Mapping[str, float]] = None,
     safety_shield_enabled: bool = True,
     deterministic_policy: bool = True,
-    best_validation_score: Optional[float] = None,
-    validation_checkpoint_timestep: Optional[int] = None,
+    best_validation_score: Optional[Any] = None,
+    validation_checkpoint_timestep: Optional[Any] = None,
+    best_validation_checkpoint_path: Optional[Union[str, Path]] = None,
     extra: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Assemble the metadata dict written to ``evaluation_metadata.json``."""
+    mp = _require_metadata_path_kwarg("model_path", model_path)
+    tsp = _require_metadata_path_kwarg("test_split_path", test_split_path)
+    od = _require_metadata_path_kwarg("output_dir", output_dir)
+    bvp = (
+        None
+        if best_validation_checkpoint_path is None
+        else _require_metadata_path_kwarg(
+            "best_validation_checkpoint_path", best_validation_checkpoint_path
+        )
+    )
+    score_out = _coerce_optional_best_validation_score(best_validation_score)
+    ts_out = _coerce_optional_metadata_int(
+        "validation_checkpoint_timestep", validation_checkpoint_timestep
+    )
     payload: Dict[str, Any] = {
-        "model_path": str(model_path),
+        "model_path": mp,
         "model_source": str(model_source),
-        "validation_checkpoint_timestep": (
-            None
-            if validation_checkpoint_timestep is None
-            else int(validation_checkpoint_timestep)
-        ),
-        "best_validation_score": (
-            None if best_validation_score is None else float(best_validation_score)
-        ),
-        "test_split_path": str(test_split_path),
+        "validation_checkpoint_timestep": ts_out,
+        "best_validation_score": score_out,
+        "best_validation_checkpoint_path": bvp,
+        "test_evaluation_checkpoint_used": str(model_source),
+        "test_evaluation_checkpoint_path": mp,
+        "test_split_path": tsp,
         "n_test_episodes": int(n_test_episodes),
         "deterministic_policy": bool(deterministic_policy),
         "evaluation_seed": int(evaluation_seed),
@@ -1505,7 +1568,7 @@ def build_evaluation_metadata(
         "stacked_obs_dim": int(stacked_obs_dim),
         "action_bounds": dict(action_bounds) if action_bounds is not None else None,
         "safety_shield_enabled": bool(safety_shield_enabled),
-        "output_dir": str(output_dir),
+        "output_dir": od,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "git_commit_hash": _resolve_git_commit(),
     }
