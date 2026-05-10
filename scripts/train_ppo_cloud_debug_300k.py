@@ -33,7 +33,7 @@ CLOUD_DEBUG_300K_SPEC: CloudFinalRunSpec = CloudFinalRunSpec(
     include_numerical_emergency_stop=False,
     default_experiment_name_prefix="cloud_final_debug_300k",
     auto_run_test_eval=False,
-    test_eval_model_source="final",
+        test_eval_model_source="auto",
     test_eval_allow_fallback_to_final=False,
     test_eval_output_subdir="final_evaluation_debug_300k",
 )

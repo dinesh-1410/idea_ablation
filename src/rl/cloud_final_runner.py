@@ -171,11 +171,15 @@ class CloudFinalRunSpec:
     validation_freq_steps: int = CLOUD_FINAL_VALIDATION_FREQ_STEPS
     # Post-training read-only test-set evaluation (Step 15 + 16).
     auto_run_test_eval: bool = True
-    test_eval_model_source: str = "final"  # "final" or "best_validation"
-    test_eval_allow_fallback_to_final: bool = True
-    """When ``test_eval_model_source`` is ``best_validation``, allow falling
-    back to ``final_model.zip`` if the best checkpoint is missing.
+    test_eval_model_source: str = "auto"
+    """Legacy hint only. Post-training checkpoint selection is always:
+    ``best_validation_model.zip`` if present, else ``final_model.zip``, else
+    ``latest_model.zip`` (unless ``--no-test-eval-fallback-to-final`` forbids
+    falling back when the best checkpoint is missing).
     """
+    test_eval_allow_fallback_to_final: bool = True
+    """When ``True`` (default), post-training evaluation may use ``final`` /
+    ``latest`` if no best-validation checkpoint exists."""
     test_eval_output_subdir: str = "final_evaluation"
 
     def __post_init__(self) -> None:
@@ -190,10 +194,11 @@ class CloudFinalRunSpec:
                 "('cloud_final_1m', 'cloud_final_5m'); got "
                 f"{self.run_mode!r}."
             )
-        if self.test_eval_model_source not in ("final", "best_validation"):
+        allowed = ("auto", "final", "best_validation")
+        if self.test_eval_model_source not in allowed:
             raise ValueError(
-                "test_eval_model_source must be 'final' or 'best_validation'; "
-                f"got {self.test_eval_model_source!r}."
+                "test_eval_model_source must be one of "
+                f"{allowed}; got {self.test_eval_model_source!r}."
             )
 
     @property
@@ -909,6 +914,8 @@ def build_run_summary(
             else "none"
         ),
         "test_eval_checkpoint_path": test_eval_checkpoint_path,
+        "test_evaluation_checkpoint_path": test_eval_checkpoint_path,
+        "pdf_report_generation": str(pdf_status),
         "failed": bool(failed),
         "failure_message": failure_message,
         "failure_at_timestep": failure_at_step,
@@ -941,23 +948,22 @@ def save_run_summary(payload: Dict[str, Any], experiment_root: Path) -> Path:
 def resolve_post_training_test_eval_model(
     paths: CheckpointPaths,
     *,
-    model_source: str,
     allow_fallback_to_final: bool,
 ) -> Tuple[Path, str, List[str]]:
-    """Pick the checkpoint to load for the post-training test evaluation.
+    """Pick the checkpoint for post-training test evaluation (1M and 5M).
 
-    Returns ``(path, checkpoint_kind, warning_lines)`` where ``checkpoint_kind``
-    is one of ``best_validation``, ``final``, or ``latest``.
+    Returns ``(path, model_source, warning_lines)`` where ``model_source`` is
+    ``best_validation``, ``final``, or ``latest``.
 
-    Resolution order when ``model_source`` is ``best_validation``:
+    Resolution (same for all cloud-final runs):
 
-    1. ``checkpoints/best_validation_model.zip`` (if present).
-    2. Else ``final_model.zip`` (if present and fallback allowed).
-    3. Else ``latest_model.zip`` (if present and fallback allowed).
+    1. ``checkpoints/best_validation_model.zip`` if it exists.
+    2. Else ``final_model.zip`` if fallback is allowed and the file exists.
+    3. Else ``latest_model.zip`` if fallback is allowed and the file exists.
+    4. Else raise :class:`FileNotFoundError` with a clear message.
 
-    When ``model_source`` is ``final``:
-
-    1. ``final_model.zip``; else ``latest_model.zip``.
+    When ``allow_fallback_to_final`` is ``False``, step 1 must succeed or a
+    :class:`FileNotFoundError` is raised.
     """
     final_z = paths.checkpoint_dir / "final_model.zip"
     latest_z = paths.checkpoint_dir / "latest_model.zip"
@@ -969,49 +975,34 @@ def resolve_post_training_test_eval_model(
         logger.warning("%s", msg.replace("\n", " | "))
         warnings.append(msg)
 
-    if model_source == "final":
-        if final_z.is_file():
-            return final_z, "final", warnings
-        if latest_z.is_file():
-            msg = (
-                "[TEST EVAL] Using latest_model.zip because final_model.zip "
-                "was not found."
-            )
-            _warn(msg)
-            return latest_z, "latest", warnings
+    if best_z.is_file():
+        return best_z, "best_validation", warnings
+
+    if not allow_fallback_to_final:
         raise FileNotFoundError(
-            "Post-training test evaluation requested a final checkpoint but "
-            f"neither {final_z} nor {latest_z} exists."
+            "No model checkpoint found for post-training test evaluation "
+            f"({best_z.name} is missing and fallback is disabled via "
+            "--no-test-eval-fallback-to-final)."
         )
 
-    if model_source == "best_validation":
-        if best_z.is_file():
-            return best_z, "best_validation", warnings
-        if not allow_fallback_to_final:
-            raise FileNotFoundError(
-                f"Post-training test evaluation requested {best_z.name} but it "
-                "is missing, and fallback is disabled."
-            )
-        if final_z.is_file():
-            msg = (
-                "[TEST EVAL] Using final_model.zip because "
-                "best_validation_model.zip was not found."
-            )
-            _warn(msg)
-            return final_z, "final", warnings
-        if latest_z.is_file():
-            msg = (
-                "[TEST EVAL] Using latest_model.zip because "
-                "best_validation_model.zip and final_model.zip were not found."
-            )
-            _warn(msg)
-            return latest_z, "latest", warnings
-        raise FileNotFoundError(
-            "Post-training test evaluation: no checkpoint found (tried "
-            f"{best_z.name}, {final_z.name}, {latest_z.name})."
+    if final_z.is_file():
+        _warn(
+            "[TEST EVAL] Using final_model.zip because "
+            "best_validation_model.zip was not found."
         )
+        return final_z, "final", warnings
 
-    raise ValueError(f"unsupported model_source: {model_source!r}")
+    if latest_z.is_file():
+        _warn(
+            "[TEST EVAL] Using latest_model.zip because "
+            "best_validation_model.zip and final_model.zip were not found."
+        )
+        return latest_z, "latest", warnings
+
+    raise FileNotFoundError(
+        "No model checkpoint found for post-training test evaluation "
+        f"(tried {best_z.name}, {final_z.name}, {latest_z.name})."
+    )
 
 
 def run_post_training_test_evaluation(
@@ -1035,21 +1026,22 @@ def run_post_training_test_evaluation(
         "warnings": [],
         "checkpoint_type": None,
         "checkpoint_path": None,
+        "pdf_report_status": None,
     }
     if not run_test_eval:
+        out["pdf_report_status"] = "SKIPPED"
         return out
 
     allow_fb = bool(spec.test_eval_allow_fallback_to_final) and not bool(
         getattr(args, "no_test_eval_fallback_to_final", False)
     )
     try:
-        model_path, ckpt_kind, warns = resolve_post_training_test_eval_model(
+        model_path, model_source, warns = resolve_post_training_test_eval_model(
             paths,
-            model_source=str(spec.test_eval_model_source),
             allow_fallback_to_final=allow_fb,
         )
         out["warnings"] = list(warns)
-        out["checkpoint_type"] = str(ckpt_kind)
+        out["checkpoint_type"] = str(model_source)
         out["checkpoint_path"] = str(model_path)
 
         eval_root = paths.experiment_root / str(spec.test_eval_output_subdir)
@@ -1105,6 +1097,12 @@ def run_post_training_test_evaluation(
 
         if PPO is None:
             raise RuntimeError("stable-baselines3 is required for test evaluation.")
+        assert model_path is not None  # noqa: S101
+        assert model_source in {  # noqa: S101
+            "best_validation",
+            "final",
+            "latest",
+        }
         device = str(device_override or cfg.training_device)
         ppo_model = PPO.load(str(model_path), device=device)
 
@@ -1174,7 +1172,7 @@ def run_post_training_test_evaluation(
                 "script": spec.script_name,
                 "elapsed_seconds": float(timing.elapsed_seconds),
                 "elapsed_hhmmss": timing.elapsed_hhmmss,
-                "test_eval_checkpoint_type": str(ckpt_kind),
+                "test_eval_checkpoint_type": str(model_source),
                 "test_eval_checkpoint_path": str(model_path),
                 "last_validation_score_from_history": hist_val_score,
                 "best_validation_metadata_score": best_score,
@@ -1231,8 +1229,10 @@ def run_post_training_test_evaluation(
         out["status"] = "COMPLETE"
         out["pdf_path"] = pdf_path
         out["output_dir"] = eval_root
+        out["pdf_report_status"] = "PASS" if pdf_path else "FAILED"
     except Exception as exc:
         out["status"] = "FAILED"
+        out["pdf_report_status"] = "FAILED"
         out["error"] = str(exc)
         logger.warning(
             "cloud_final_runner.run_post_training_test_evaluation failed: %s",
@@ -1797,6 +1797,14 @@ def run_cloud_final_training(
 
     if exit_code == 0:
         te_ck = str(te_result_holder.get("checkpoint_type") or "none")
+        te_path_disp = (
+            str(te_result_holder["checkpoint_path"])
+            if te_result_holder.get("checkpoint_path")
+            else "n/a"
+        )
+        pdf_rpt_disp = str(
+            te_result_holder.get("pdf_report_status") or pdf_status_out
+        )
         extra_summary = [
             "Run completion summary:",
             f"  Training completed: {'YES' if training_status_out == 'COMPLETE' else 'NO'}",
@@ -1804,7 +1812,9 @@ def run_cloud_final_training(
             f"  Final model exists: {'YES' if final_model_path and final_model_path.is_file() else 'NO'}",
             f"  Best validation checkpoint exists: {'YES' if best_model_path and best_model_path.is_file() else 'NO'}",
             f"  Test evaluation checkpoint used: {te_ck}",
+            f"  Test evaluation checkpoint path: {te_path_disp}",
             f"  Final test evaluation: {test_eval_status_out}",
+            f"  PDF/report generation: {pdf_rpt_disp}",
         ]
         print(
             format_run_complete_banner(

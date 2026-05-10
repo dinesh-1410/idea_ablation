@@ -494,7 +494,7 @@ def test_1m_validation_does_not_update_best_validation_model(
 def test_1m_spec_post_training_test_eval_defaults(script_1m: ModuleType) -> None:
     spec: CloudFinalRunSpec = script_1m.CLOUD_FINAL_1M_SPEC
     assert spec.auto_run_test_eval is True
-    assert spec.test_eval_model_source == "final"
+    assert spec.test_eval_model_source == "auto"
     assert spec.test_eval_allow_fallback_to_final is True
     assert spec.test_eval_output_subdir == "final_evaluation_1m"
 
@@ -502,7 +502,7 @@ def test_1m_spec_post_training_test_eval_defaults(script_1m: ModuleType) -> None
 def test_5m_spec_post_training_test_eval_defaults(script_5m: ModuleType) -> None:
     spec: CloudFinalRunSpec = script_5m.CLOUD_FINAL_5M_SPEC
     assert spec.auto_run_test_eval is True
-    assert spec.test_eval_model_source == "best_validation"
+    assert spec.test_eval_model_source == "auto"
     assert spec.test_eval_allow_fallback_to_final is True
     assert spec.test_eval_output_subdir == "final_evaluation_5m"
 
@@ -522,7 +522,6 @@ def test_resolve_post_training_prefers_best_then_final_then_latest(
     (ck / "latest_model.zip").write_bytes(b"a")
     path, kind, warns = resolve_post_training_test_eval_model(
         paths,
-        model_source="best_validation",
         allow_fallback_to_final=True,
     )
     assert kind == "latest"
@@ -532,7 +531,6 @@ def test_resolve_post_training_prefers_best_then_final_then_latest(
     (ck / "final_model.zip").write_bytes(b"b")
     path, kind, warns = resolve_post_training_test_eval_model(
         paths,
-        model_source="best_validation",
         allow_fallback_to_final=True,
     )
     assert kind == "final"
@@ -541,7 +539,6 @@ def test_resolve_post_training_prefers_best_then_final_then_latest(
     (paths.best_model_path).write_bytes(b"c")
     path, kind, warns = resolve_post_training_test_eval_model(
         paths,
-        model_source="best_validation",
         allow_fallback_to_final=True,
     )
     assert kind == "best_validation"

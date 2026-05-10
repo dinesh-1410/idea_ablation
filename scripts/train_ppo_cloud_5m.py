@@ -63,7 +63,7 @@ CLOUD_FINAL_5M_SPEC: CloudFinalRunSpec = CloudFinalRunSpec(
     include_numerical_emergency_stop=True,
     default_experiment_name_prefix="cloud_final_5m",
     auto_run_test_eval=True,
-    test_eval_model_source="best_validation",
+    test_eval_model_source="auto",
     test_eval_allow_fallback_to_final=True,
     test_eval_output_subdir="final_evaluation_5m",
 )
