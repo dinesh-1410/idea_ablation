@@ -1683,7 +1683,7 @@ def _make_validation_callback_class() -> Any:
             if cfg_n is not None:
                 return int(cfg_n)
             rm = str(self._config.run_mode)
-            if rm == "cloud_final_5m":
+            if rm == "cloud_final_3m":
                 warmup = int(
                     self._config.effective_min_best_checkpoint_timestep()
                 )

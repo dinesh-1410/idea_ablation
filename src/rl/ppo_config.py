@@ -55,7 +55,7 @@ RunMode = Literal[
     "cloud_smoke",
     "cloud_final",
     "cloud_final_1m",
-    "cloud_final_5m",
+    "cloud_final_3m",
 ]
 VecEnvType = Literal["DummyVecEnv", "SubprocVecEnv"]
 SplitName = Literal["train", "val", "test"]
@@ -164,13 +164,15 @@ def resolve_effective_total_timesteps(
     """Cloud-final alias for :func:`ceil_timesteps_to_rollout_multiple`.
 
     The Step-14 cloud final scripts (``train_ppo_cloud_1m.py`` and
-    ``train_ppo_cloud_5m.py``) use this name to make the rollout-rounding
+    ``train_ppo_cloud_3m.py``) use this name to make the rollout-rounding
     intent obvious in the runner code.
 
     Examples
     --------
     >>> resolve_effective_total_timesteps(1_000_000)
     1007616
+    >>> resolve_effective_total_timesteps(3_000_000)
+    3022848
     >>> resolve_effective_total_timesteps(5_000_000)
     5013504
     """
@@ -475,14 +477,14 @@ def resolve_run_mode_runtime(mode: RunMode) -> RunModeRuntime:
             smoke_total_timesteps=None,
             final_total_timesteps_default=1_000_000,
         )
-    if mode == "cloud_final_5m":
+    if mode == "cloud_final_3m":
         return RunModeRuntime(
             run_mode=mode,
             vec_env_type="SubprocVecEnv",
             fixed_n_envs=None,
             fixed_n_steps=None,
             smoke_total_timesteps=None,
-            final_total_timesteps_default=5_000_000,
+            final_total_timesteps_default=3_000_000,
         )
     raise ValueError(f"Unknown run mode: {mode!r}")
 
@@ -844,7 +846,7 @@ class PPOConfig:
         if self.resume_checkpoint_path is not None and self.resume.explicit_path is None:
             self.resume.explicit_path = Path(self.resume_checkpoint_path)
         # 1M cloud-final runs: validation metrics are logged, but we never
-        # overwrite best_validation_model.zip (full best selection is for 5M).
+        # overwrite best_validation_model.zip (full best selection is for 3M runs).
         if self.run_mode == "cloud_final_1m":
             self.validation.best_checkpoint_updates_enabled = False
 
@@ -948,8 +950,8 @@ class PPOConfig:
             return 1_500_000
         if rm == "cloud_final_1m":
             return 500_000
-        if rm == "cloud_final_5m":
-            return 1_500_000
+        if rm == "cloud_final_3m":
+            return 2_000_000
         return 30_000
 
 
@@ -976,6 +978,7 @@ def progress_interval_steps_for_total(
     Examples (defaults):
         100_000 -> 25_000   (4 updates over 100k smoke run)
         200_000 -> 25_000
+        3_000_000 -> 250_000
         5_000_000 -> 250_000
         10_000_000 -> 500_000
     """
@@ -1536,7 +1539,7 @@ def add_ppo_config_override_arguments(parser: argparse.ArgumentParser) -> None:
             "cloud_smoke",
             "cloud_final",
             "cloud_final_1m",
-            "cloud_final_5m",
+            "cloud_final_3m",
         ),
         default=None,
         help="Override PPOConfig.run_mode.",

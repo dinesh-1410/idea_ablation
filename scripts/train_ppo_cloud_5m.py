@@ -1,77 +1,46 @@
-"""Step 14: cloud-final 5M PPO training run.
+"""Deprecated: the long cloud-final preset is now ``cloud_final_3m`` (3M timesteps).
 
-Run as::
+Use instead::
 
-    python scripts/train_ppo_cloud_5m.py
-    python -m scripts.train_ppo_cloud_5m --resume-latest
-    python -m scripts.train_ppo_cloud_5m --n-envs 8
+    python scripts/train_ppo_cloud_3m.py
 
-Why this script
----------------
-This is the **final** 5,000,000-timestep cloud PPO run.
-
-- Validation runs every 250,000 timesteps from the start, writing
-  ``validation/validation_history.csv``,
-  ``validation/validation_step_<NNN>.json`` / ``.csv``.
-- Periodic, latest, and final checkpoints are saved every 250,000
-  timesteps under ``checkpoints/``.
-- TensorBoard logging is enabled.
-- :class:`src.rl.callbacks.NumericalEmergencyStopCallback` is **enabled**
-  with NaN/Inf detection only -- training is **never** stopped on
-  validation metrics, TIR, TBR, TAR, failure rate, validation reward,
-  or shield intervention rate.
-- :attr:`PPOValidationConfig.best_checkpoint_updates_enabled` is
-  ``True`` and ``min_best_checkpoint_timestep`` is set to
-  ``1_500_000``. Validation passes before 1.5M timesteps still record
-  metrics but **do not** overwrite
-  ``checkpoints/best_validation_model.zip``. From 1.5M onward, the best
-  validation checkpoint is updated whenever the composite
-  ``validation_score`` improves.
-
-Important: SubprocVecEnv pickles each worker thunk into a child
-process, so this entrypoint must live behind ``if __name__ ==
-"__main__":`` (or :func:`main` invoked from one). Do **not** launch the
-final SubprocVecEnv training directly from arbitrary notebook cells.
-
-This script is **not** part of pytest -- the 5M rollout takes hours.
+This module forwards to :mod:`scripts.train_ppo_cloud_3m` so old launch
+commands keep working, but prefer the 3M script name going forward.
 """
 from __future__ import annotations
 
+import importlib.util
 import sys
+import warnings
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import Any, Optional, Sequence
 
-_REPO_ROOT = Path(__file__).resolve().parents[1]
-if str(_REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(_REPO_ROOT))
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+_3M_SCRIPT = _SCRIPTS_DIR / "train_ppo_cloud_3m.py"
 
-from src.rl.cloud_final_runner import (  # noqa: E402  (import after sys.path mutation)
-    CloudFinalRunSpec,
-    main_cloud_script,
-)
 
-CLOUD_FINAL_5M_MIN_BEST_CHECKPOINT_TIMESTEP: int = 1_500_000
-"""Validation passes before this many timesteps never update
-``best_validation_model.zip``."""
-
-CLOUD_FINAL_5M_SPEC: CloudFinalRunSpec = CloudFinalRunSpec(
-    script_name="train_ppo_cloud_5m.py",
-    run_mode="cloud_final_5m",
-    requested_total_timesteps=5_000_000,
-    best_checkpoint_updates_enabled=True,
-    min_best_checkpoint_timestep=CLOUD_FINAL_5M_MIN_BEST_CHECKPOINT_TIMESTEP,
-    include_numerical_emergency_stop=True,
-    default_experiment_name_prefix="cloud_final_5m",
-    auto_run_test_eval=True,
-    test_eval_model_source="auto",
-    test_eval_allow_fallback_to_final=True,
-    test_eval_output_subdir="final_evaluation_5m",
-)
+def _load_train_ppo_cloud_3m() -> Any:
+    name = "scripts.train_ppo_cloud_3m"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, _3M_SCRIPT)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Could not load {name} from {_3M_SCRIPT}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    """Delegates to :func:`main_cloud_script` so traceback files are always written."""
-    return main_cloud_script(CLOUD_FINAL_5M_SPEC, argv=argv, repo_root=_REPO_ROOT)
+    warnings.warn(
+        "train_ppo_cloud_5m.py is deprecated; use train_ppo_cloud_3m.py "
+        "(run_mode=cloud_final_3m, 3_000_000 requested timesteps).",
+        DeprecationWarning,
+        stacklevel=1,
+    )
+    m = _load_train_ppo_cloud_3m()
+    return int(m.main(argv))
 
 
 if __name__ == "__main__":

@@ -239,8 +239,8 @@ def test_min_best_checkpoint_timestep_defaults_by_run_mode() -> None:
         == 500_000
     )
     assert (
-        PPOConfig(run_mode="cloud_final_5m").effective_min_best_checkpoint_timestep()
-        == 1_500_000
+        PPOConfig(run_mode="cloud_final_3m").effective_min_best_checkpoint_timestep()
+        == 2_000_000
     )
     ovr = PPOConfig(run_mode="local_debug")
     ovr.validation.min_best_checkpoint_timestep = 5_000

@@ -1,19 +1,19 @@
-"""Step 14: lightweight tests for the cloud-final 1M / 5M training scripts.
+"""Step 14: lightweight tests for the cloud-final 1M / 3M training scripts.
 
 These tests do **NOT** call ``model.learn``, never spawn SubprocVecEnv,
 and never train a real PPO model. They cover:
 
-1. effective timestep rounding (``1_007_616`` for 1M, ``5_013_504`` for 5M);
+1. effective timestep rounding (``1_007_616`` for 1M, ``3_022_848`` for 3M);
 2. the overshoot stays under one rollout batch (``< 24576``);
 3. the 1M script disables :class:`NumericalEmergencyStopCallback`;
-4. the 5M script enables :class:`NumericalEmergencyStopCallback`;
+4. the 3M script enables :class:`NumericalEmergencyStopCallback`;
 5. the 1M script **never** updates ``best_validation_model.zip`` (validation
    metrics only);
-6. the 5M script sets ``best_checkpoint_updates_enabled=True`` plus
-   ``min_best_checkpoint_timestep=1_500_000``;
-7. validation **before** 1.5M timesteps in the 5M run does not update
+6. the 3M script sets ``best_checkpoint_updates_enabled=True`` plus
+   ``min_best_checkpoint_timestep=2_000_000``;
+7. validation **before** 2M timesteps in the 3M run does not update
    ``best_validation_model.zip``;
-8. validation **at/after** 1.5M timesteps in the 5M run can update
+8. validation **at/after** 2M timesteps in the 3M run can update
    ``best_validation_model.zip`` when the score improves;
 9. ``checkpoint_freq_steps`` and ``validation_freq_steps`` are both
    ``250_000`` for both scripts;
@@ -100,8 +100,8 @@ def script_1m() -> ModuleType:
 
 
 @pytest.fixture(scope="module")
-def script_5m() -> ModuleType:
-    return _load_script_module("train_ppo_cloud_5m")
+def script_3m() -> ModuleType:
+    return _load_script_module("train_ppo_cloud_3m")
 
 
 # -----------------------------------------------------------------------------
@@ -120,14 +120,14 @@ def test_compute_overshoot_for_1m_round_to_one_rollout_above_request() -> None:
     assert overshoot.overshoot < ROLLOUT_TOTAL_BATCH_SIZE
 
 
-def test_compute_overshoot_for_5m_round_to_one_rollout_above_request() -> None:
+def test_compute_overshoot_for_3m_round_to_one_rollout_above_request() -> None:
     overshoot = compute_overshoot_summary(
-        requested_total_timesteps=5_000_000,
+        requested_total_timesteps=3_000_000,
         rollout_total_batch_size=ROLLOUT_TOTAL_BATCH_SIZE,
     )
-    assert overshoot.effective_total_timesteps == 5_013_504
-    assert overshoot.requested_total_timesteps == 5_000_000
-    assert overshoot.overshoot == 13_504
+    assert overshoot.effective_total_timesteps == 3_022_848
+    assert overshoot.requested_total_timesteps == 3_000_000
+    assert overshoot.overshoot == 22_848
     assert overshoot.overshoot < ROLLOUT_TOTAL_BATCH_SIZE
 
 
@@ -138,6 +138,7 @@ def test_overshoot_is_at_most_one_rollout_batch_for_arbitrary_requests() -> None
         ROLLOUT_TOTAL_BATCH_SIZE + 1,
         100_000,
         1_000_000,
+        3_000_000,
         5_000_000,
         10_000_000,
     ):
@@ -167,36 +168,36 @@ def test_1m_spec_disables_emergency_stop_and_best_updates(
     assert spec.include_numerical_emergency_stop is False
 
 
-def test_5m_spec_enables_emergency_stop_and_best_updates_after_1p5m(
-    script_5m: ModuleType,
+def test_3m_spec_enables_emergency_stop_and_best_updates_after_2m(
+    script_3m: ModuleType,
 ) -> None:
-    spec: CloudFinalRunSpec = script_5m.CLOUD_FINAL_5M_SPEC
-    assert spec.run_mode == "cloud_final_5m"
-    assert spec.requested_total_timesteps == 5_000_000
+    spec: CloudFinalRunSpec = script_3m.CLOUD_FINAL_3M_SPEC
+    assert spec.run_mode == "cloud_final_3m"
+    assert spec.requested_total_timesteps == 3_000_000
     assert spec.best_checkpoint_updates_enabled is True
-    assert spec.min_best_checkpoint_timestep == 1_500_000
+    assert spec.min_best_checkpoint_timestep == 2_000_000
     assert spec.include_numerical_emergency_stop is True
 
 
 def test_both_specs_use_250k_checkpoint_and_validation_freq(
-    script_1m: ModuleType, script_5m: ModuleType
+    script_1m: ModuleType, script_3m: ModuleType
 ) -> None:
     s1: CloudFinalRunSpec = script_1m.CLOUD_FINAL_1M_SPEC
-    s5: CloudFinalRunSpec = script_5m.CLOUD_FINAL_5M_SPEC
+    s3: CloudFinalRunSpec = script_3m.CLOUD_FINAL_3M_SPEC
     assert s1.checkpoint_freq_steps == 250_000
     assert s1.validation_freq_steps == 250_000
-    assert s5.checkpoint_freq_steps == 250_000
-    assert s5.validation_freq_steps == 250_000
+    assert s3.checkpoint_freq_steps == 250_000
+    assert s3.validation_freq_steps == 250_000
     # And the module-level constants the scripts are built on agree.
     assert CLOUD_FINAL_CHECKPOINT_FREQ_STEPS == 250_000
     assert CLOUD_FINAL_VALIDATION_FREQ_STEPS == 250_000
 
 
 def test_both_specs_compute_expected_effective_timesteps(
-    script_1m: ModuleType, script_5m: ModuleType
+    script_1m: ModuleType, script_3m: ModuleType
 ) -> None:
     assert script_1m.CLOUD_FINAL_1M_SPEC.effective_total_timesteps == 1_007_616
-    assert script_5m.CLOUD_FINAL_5M_SPEC.effective_total_timesteps == 5_013_504
+    assert script_3m.CLOUD_FINAL_3M_SPEC.effective_total_timesteps == 3_022_848
 
 
 # -----------------------------------------------------------------------------
@@ -243,18 +244,18 @@ def test_resolved_1m_config_disables_emergency_stop(
     assert cfg.validation.validation_freq_steps == 250_000
 
 
-def test_resolved_5m_config_enables_emergency_stop_and_1p5m_warmup(
-    tmp_path: Path, script_5m: ModuleType
+def test_resolved_3m_config_enables_emergency_stop_and_2m_warmup(
+    tmp_path: Path, script_3m: ModuleType
 ) -> None:
-    spec: CloudFinalRunSpec = script_5m.CLOUD_FINAL_5M_SPEC
-    args = _empty_args(experiment_name="test_5m_resolve")
+    spec: CloudFinalRunSpec = script_3m.CLOUD_FINAL_3M_SPEC
+    args = _empty_args(experiment_name="test_3m_resolve")
     cfg = resolve_cloud_final_config(spec, args)
     cfg.paths.experiment_output_root = tmp_path
-    assert cfg.run_mode == "cloud_final_5m"
+    assert cfg.run_mode == "cloud_final_3m"
     assert cfg.emergency_stop.enabled is True
     assert cfg.validation.best_checkpoint_updates_enabled is True
-    assert cfg.validation.min_best_checkpoint_timestep == 1_500_000
-    assert cfg.effective_min_best_checkpoint_timestep() == 1_500_000
+    assert cfg.validation.min_best_checkpoint_timestep == 2_000_000
+    assert cfg.effective_min_best_checkpoint_timestep() == 2_000_000
     assert cfg.checkpoint.checkpoint_freq_steps == 250_000
     assert cfg.validation.validation_freq_steps == 250_000
 
@@ -266,8 +267,8 @@ def test_resolved_5m_config_enables_emergency_stop_and_1p5m_warmup(
 
 def test_experiment_layout_exposes_tensorboard_log_dir(tmp_path: Path) -> None:
     cfg = PPOConfig(
-        run_mode="cloud_final_5m",
-        experiment_name="cloud_final_5m_test_layout",
+        run_mode="cloud_final_3m",
+        experiment_name="cloud_final_3m_test_layout",
     )
     cfg.paths.experiment_output_root = tmp_path
     layout = create_experiment_layout(
@@ -292,7 +293,7 @@ def test_resolved_config_marks_run_mode_default_for_1m(tmp_path: Path) -> None:
 
 
 # -----------------------------------------------------------------------------
-# Tests 7 + 8: validation gating (before / after 2M for the 5M run)
+# Tests 7 + 8: validation gating (before / after 2M for the 3M run)
 # -----------------------------------------------------------------------------
 
 
@@ -403,13 +404,13 @@ def _build_validation_callback_for(
 
 
 @requires_sb3
-def test_5m_validation_before_1p5m_does_not_update_best_validation_model(
+def test_3m_validation_before_2m_does_not_update_best_validation_model(
     tmp_path: Path,
 ) -> None:
     cfg = PPOConfig(
-        run_mode="cloud_final_5m",
-        experiment_name="cloud_final_5m_pre_1p5m",
-        total_timesteps=5_000_000,
+        run_mode="cloud_final_3m",
+        experiment_name="cloud_final_3m_pre_2m",
+        total_timesteps=3_000_000,
     )
     cfg.paths.experiment_output_root = tmp_path
     paths = resolve_checkpoint_paths(cfg)
@@ -434,13 +435,13 @@ def test_5m_validation_before_1p5m_does_not_update_best_validation_model(
 
 
 @requires_sb3
-def test_5m_validation_after_1p5m_updates_best_validation_model(
+def test_3m_validation_after_2m_updates_best_validation_model(
     tmp_path: Path,
 ) -> None:
     cfg = PPOConfig(
-        run_mode="cloud_final_5m",
-        experiment_name="cloud_final_5m_post_1p5m",
-        total_timesteps=5_000_000,
+        run_mode="cloud_final_3m",
+        experiment_name="cloud_final_3m_post_2m",
+        total_timesteps=3_000_000,
     )
     cfg.paths.experiment_output_root = tmp_path
     paths = resolve_checkpoint_paths(cfg)
@@ -499,12 +500,12 @@ def test_1m_spec_post_training_test_eval_defaults(script_1m: ModuleType) -> None
     assert spec.test_eval_output_subdir == "final_evaluation_1m"
 
 
-def test_5m_spec_post_training_test_eval_defaults(script_5m: ModuleType) -> None:
-    spec: CloudFinalRunSpec = script_5m.CLOUD_FINAL_5M_SPEC
+def test_3m_spec_post_training_test_eval_defaults(script_3m: ModuleType) -> None:
+    spec: CloudFinalRunSpec = script_3m.CLOUD_FINAL_3M_SPEC
     assert spec.auto_run_test_eval is True
     assert spec.test_eval_model_source == "auto"
     assert spec.test_eval_allow_fallback_to_final is True
-    assert spec.test_eval_output_subdir == "final_evaluation_5m"
+    assert spec.test_eval_output_subdir == "final_evaluation_3m"
 
 
 def test_resolve_post_training_prefers_best_then_final_then_latest(

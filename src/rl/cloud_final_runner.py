@@ -1,17 +1,17 @@
 """Step 14: shared runner for the final cloud PPO training scripts.
 
 The Step-14 cloud-final scripts (:mod:`scripts.train_ppo_cloud_1m` and
-:mod:`scripts.train_ppo_cloud_5m`) both drive a long ``SubprocVecEnv``
+:mod:`scripts.train_ppo_cloud_3m`) both drive a long ``SubprocVecEnv``
 PPO run on cloud-style hardware. They differ only in:
 
-- ``run_mode`` (``cloud_final_1m`` vs ``cloud_final_5m``);
-- requested total timesteps (``1_000_000`` vs ``5_000_000``);
+- ``run_mode`` (``cloud_final_1m`` vs ``cloud_final_3m``);
+- requested total timesteps (``1_000_000`` vs ``3_000_000``);
 - ``best_validation_model.zip`` warm-up policy:
 
   * 1M: does **not** update ``best_validation_model.zip`` (validation runs for
-    metrics only); 5M: eligible after ``min_best_checkpoint_timestep = 1_500_000``;
+    metrics only); 3M: eligible after ``min_best_checkpoint_timestep = 2_000_000``;
 
-- numerical NaN/Inf emergency-stop callback (off for 1M, on for 5M).
+- numerical NaN/Inf emergency-stop callback (off for 1M, on for 3M).
 
 This module is *not* part of pytest -- it spawns SubprocVecEnv worker
 processes and runs PPO ``learn`` for hours.
@@ -132,10 +132,10 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 CLOUD_FINAL_CHECKPOINT_FREQ_STEPS: int = 250_000
-"""Periodic-checkpoint cadence in env timesteps for both 1M and 5M runs."""
+"""Periodic-checkpoint cadence in env timesteps for both 1M and 3M runs."""
 
 CLOUD_FINAL_VALIDATION_FREQ_STEPS: int = 250_000
-"""Validation cadence in env timesteps for both 1M and 5M runs."""
+"""Validation cadence in env timesteps for both 1M and 3M runs."""
 
 # Hard bound on the rollout-rounding overshoot (one extra rollout batch).
 # `resolve_effective_total_timesteps` should never exceed
@@ -188,10 +188,10 @@ class CloudFinalRunSpec:
                 "requested_total_timesteps must be positive; got "
                 f"{self.requested_total_timesteps}."
             )
-        if self.run_mode not in ("cloud_final_1m", "cloud_final_5m"):
+        if self.run_mode not in ("cloud_final_1m", "cloud_final_3m"):
             raise ValueError(
                 "CloudFinalRunSpec.run_mode must be one of "
-                "('cloud_final_1m', 'cloud_final_5m'); got "
+                "('cloud_final_1m', 'cloud_final_3m'); got "
                 f"{self.run_mode!r}."
             )
         allowed = ("auto", "final", "best_validation")
@@ -347,7 +347,7 @@ def build_cli_parser(spec: CloudFinalRunSpec) -> argparse.ArgumentParser:
         action="store_true",
         default=False,
         help=(
-            "For 5M-style runs that request best_validation_model.zip: do NOT "
+            "For long cloud-final (3M) runs that request best_validation_model.zip: do NOT "
             "fall back to final_model.zip if the best-validation checkpoint is "
             "missing."
         ),
@@ -558,6 +558,8 @@ def format_startup_summary(
 ) -> str:
     lines = [
         "[STARTUP]",
+        f"requested_timesteps = {overshoot.requested_total_timesteps:,}",
+        f"effective_timesteps = {overshoot.effective_total_timesteps:,}",
         f"Script: {spec.script_name}",
         f"Run mode: {cfg.run_mode}",
         f"Requested timesteps: {overshoot.requested_total_timesteps:,}",
@@ -954,7 +956,7 @@ def resolve_post_training_test_eval_model(
     *,
     allow_fallback_to_final: bool,
 ) -> Tuple[Path, str, List[str]]:
-    """Pick the checkpoint for post-training test evaluation (1M and 5M).
+    """Pick the checkpoint for post-training test evaluation (1M and 3M).
 
     Returns ``(path, model_source, warning_lines)`` where ``model_source`` is
     ``best_validation``, ``final``, or ``latest``.
@@ -1206,7 +1208,7 @@ def run_post_training_test_evaluation(
         run_label = (
             "1M cloud-final"
             if spec.run_mode == "cloud_final_1m"
-            else "5M cloud-final"
+            else "3M cloud-final"
         )
         pairing_summary = {
             "n_unique_patients": 50,
@@ -1312,7 +1314,7 @@ def main_cloud_script(
     *,
     repo_root: Optional[Path] = None,
 ) -> int:
-    """Top-level ``main`` for :mod:`scripts.train_ppo_cloud_1m` / ``5m`` / debug.
+    """Top-level ``main`` for :mod:`scripts.train_ppo_cloud_1m` / ``3m`` / debug.
 
     Catches uncaught exceptions that occur before or outside the inner
     :func:`run_cloud_final_training` handler (e.g. config resolution, early

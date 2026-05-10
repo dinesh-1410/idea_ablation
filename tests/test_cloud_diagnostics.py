@@ -24,7 +24,16 @@ def test_effective_timesteps_1m_spec():
     )
 
 
-def test_effective_timesteps_5m_spec():
+def test_effective_timesteps_3m_spec():
+    assert (
+        resolve_effective_total_timesteps(
+            3_000_000, rollout_total_batch_size=ROLLOUT_TOTAL_BATCH_SIZE
+        )
+        == 3_022_848
+    )
+
+
+def test_effective_timesteps_5m_rounding():
     assert (
         resolve_effective_total_timesteps(
             5_000_000, rollout_total_batch_size=ROLLOUT_TOTAL_BATCH_SIZE

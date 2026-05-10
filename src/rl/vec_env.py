@@ -397,7 +397,7 @@ _CLOUD_RUN_MODES: Tuple[str, ...] = (
     "cloud_smoke",
     "cloud_final",
     "cloud_final_1m",
-    "cloud_final_5m",
+    "cloud_final_3m",
 )
 
 
