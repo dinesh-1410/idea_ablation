@@ -222,10 +222,10 @@ def test_validate_rejects_gamma_above_one() -> None:
 
 
 def test_min_best_checkpoint_timestep_defaults_by_run_mode() -> None:
-    assert (
-        PPOConfig(run_mode="local_debug").effective_min_best_checkpoint_timestep()
-        == 30_000
-    )
+    cfg_short = PPOConfig(run_mode="local_debug", total_timesteps=150_000)
+    assert cfg_short.effective_min_best_checkpoint_timestep() == 100_000
+    cfg_long = PPOConfig(run_mode="local_debug", total_timesteps=300_000)
+    assert cfg_long.effective_min_best_checkpoint_timestep() == 200_000
     assert (
         PPOConfig(run_mode="cloud_smoke").effective_min_best_checkpoint_timestep()
         == 30_000
@@ -234,6 +234,25 @@ def test_min_best_checkpoint_timestep_defaults_by_run_mode() -> None:
         PPOConfig(run_mode="cloud_final").effective_min_best_checkpoint_timestep()
         == 1_500_000
     )
+    assert (
+        PPOConfig(run_mode="cloud_final_1m").effective_min_best_checkpoint_timestep()
+        == 500_000
+    )
+    assert (
+        PPOConfig(run_mode="cloud_final_5m").effective_min_best_checkpoint_timestep()
+        == 1_500_000
+    )
     ovr = PPOConfig(run_mode="local_debug")
     ovr.validation.min_best_checkpoint_timestep = 5_000
     assert ovr.effective_min_best_checkpoint_timestep() == 5_000
+
+
+def test_min_best_checkpoint_warmup_guard_clamps_when_above_total(
+    tmp_path: Path,
+) -> None:
+    cfg = PPOConfig(run_mode="local_debug", total_timesteps=50_000)
+    cfg.paths.experiment_output_root = tmp_path
+    cfg.validation.best_checkpoint_updates_enabled = True
+    cfg.validation.min_best_checkpoint_timestep = 100_000
+    validate_ppo_config(cfg)
+    assert cfg.effective_min_best_checkpoint_timestep() == 25_000

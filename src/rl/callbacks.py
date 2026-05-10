@@ -2028,8 +2028,8 @@ def _make_validation_callback_class() -> Any:
         ) -> Path:
             if str(self._config.run_mode) == "cloud_final_1m":
                 raise RuntimeError(
-                    "Refusing to write best_validation_model.zip during "
-                    "cloud_final_1m (diagnostic run must not mutate best checkpoint)."
+                    "best_validation_model.zip must not be written in "
+                    "cloud_final_1m (best checkpoint updates are disabled)."
                 )
             best = self._paths.best_model_path
             _ppo_model_save_pickling_safe(self.model, best.with_suffix(""))

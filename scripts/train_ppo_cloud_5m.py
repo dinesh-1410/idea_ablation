@@ -22,9 +22,9 @@ This is the **final** 5,000,000-timestep cloud PPO run.
   or shield intervention rate.
 - :attr:`PPOValidationConfig.best_checkpoint_updates_enabled` is
   ``True`` and ``min_best_checkpoint_timestep`` is set to
-  ``2_000_000``. Validation passes before 2M timesteps still record
+  ``1_500_000``. Validation passes before 1.5M timesteps still record
   metrics but **do not** overwrite
-  ``checkpoints/best_validation_model.zip``. From 2M onward, the best
+  ``checkpoints/best_validation_model.zip``. From 1.5M onward, the best
   validation checkpoint is updated whenever the composite
   ``validation_score`` improves.
 
@@ -50,7 +50,7 @@ from src.rl.cloud_final_runner import (  # noqa: E402  (import after sys.path mu
     main_cloud_script,
 )
 
-CLOUD_FINAL_5M_MIN_BEST_CHECKPOINT_TIMESTEP: int = 2_000_000
+CLOUD_FINAL_5M_MIN_BEST_CHECKPOINT_TIMESTEP: int = 1_500_000
 """Validation passes before this many timesteps never update
 ``best_validation_model.zip``."""
 
@@ -67,6 +67,7 @@ CLOUD_FINAL_5M_SPEC: CloudFinalRunSpec = CloudFinalRunSpec(
     test_eval_allow_fallback_to_final=True,
     test_eval_output_subdir="final_evaluation_5m",
 )
+
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """Delegates to :func:`main_cloud_script` so traceback files are always written."""

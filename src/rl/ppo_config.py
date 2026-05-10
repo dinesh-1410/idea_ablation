@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -666,10 +667,10 @@ class PPOValidationConfig:
     ``validation_freq_steps``, still appends to ``validation_history.csv``,
     and still writes ``validation_step_*.json`` / ``.csv`` artefacts, but
     it never updates ``best_validation_model.zip`` /
-    ``best_validation_metadata.json``. The 1M cloud-final diagnostic run
-    (:mod:`scripts.train_ppo_cloud_1m`) uses this to keep its
-    rollout-quality logs without contaminating the longer 5M run's best
-    checkpoint.
+    ``best_validation_metadata.json``. Scripts may set this to ``False`` for
+    ad-hoc runs where best-checkpoint files should stay untouched; the
+    post-training test evaluator must then resolve ``final_model.zip`` or
+    ``latest_model.zip`` instead of requiring a best checkpoint.
     """
 
 
@@ -842,11 +843,8 @@ class PPOConfig:
         # PPOResumeConfig so callers (and CLI overrides) only have to set one.
         if self.resume_checkpoint_path is not None and self.resume.explicit_path is None:
             self.resume.explicit_path = Path(self.resume_checkpoint_path)
-        # Step 14: the 1M cloud-final diagnostic run must NEVER update
-        # ``best_validation_model.zip``. Force the default off when the
-        # caller has not explicitly opted back in (the default validation
-        # config is constructed with ``best_checkpoint_updates_enabled=True``,
-        # so we have to flip it after construction for this run mode).
+        # 1M cloud-final runs: validation metrics are logged, but we never
+        # overwrite best_validation_model.zip (full best selection is for 5M).
         if self.run_mode == "cloud_final_1m":
             self.validation.best_checkpoint_updates_enabled = False
 
@@ -928,26 +926,30 @@ class PPOConfig:
     def effective_min_best_checkpoint_timestep(self) -> int:
         """Warm-up before ``best_validation_model`` selection may update.
 
-        For ``cloud_final_1m`` (best updates disabled by default) the
-        threshold is treated as effectively unreachable so even the
-        defensive eligibility check on the callback path returns
-        ``False`` for every validation pass.
+        When ``validation.min_best_checkpoint_timestep`` is set, that value
+        wins (after :func:`apply_min_best_checkpoint_warmup_guard` during
+        validation if it was ``>=`` the run length). Mode defaults keep the
+        warm-up *below* typical run lengths where applicable. For
+        ``cloud_final_1m`` the default figure is informational only:
+        :attr:`PPOValidationConfig.best_checkpoint_updates_enabled` is forced
+        off so no best checkpoint file is written.
         """
         if self.validation.min_best_checkpoint_timestep is not None:
             return max(0, int(self.validation.min_best_checkpoint_timestep))
         rm = self.run_mode
-        if rm in ("local_debug", "cloud_smoke"):
+        if rm == "local_debug":
+            et = self.effective_total_timesteps()
+            if et is not None and int(et) <= 200_000:
+                return 100_000
+            return 200_000
+        if rm == "cloud_smoke":
             return 30_000
         if rm == "cloud_final":
             return 1_500_000
         if rm == "cloud_final_1m":
-            # Best-checkpoint updates are disabled for the 1M diagnostic
-            # run; the warm-up gate is set high so the eligibility check
-            # always evaluates False even if best updates are
-            # accidentally re-enabled.
-            return 10**18
+            return 500_000
         if rm == "cloud_final_5m":
-            return 2_000_000
+            return 1_500_000
         return 30_000
 
 
@@ -1078,6 +1080,41 @@ def _isfinite(value: float) -> bool:
 # -----------------------------------------------------------------------------
 # Step 5: locked-design validation
 # -----------------------------------------------------------------------------
+
+
+def apply_min_best_checkpoint_warmup_guard(config: PPOConfig) -> None:
+    """If warm-up threshold meets or exceeds the run length, clamp it.
+
+    When ``validation.best_checkpoint_updates_enabled`` is ``True`` and
+    ``effective_min_best_checkpoint_timestep()`` is not strictly less than
+    ``effective_total_timesteps()``, set ``validation.min_best_checkpoint_timestep``
+    to ``max(1, total_timesteps // 2)`` and log a warning.
+
+    When best checkpoint updates are disabled, the warm-up value is unused for
+    writes; we still skip clamping to avoid surprising overrides on the stored
+    field.
+    """
+    if not bool(config.validation.best_checkpoint_updates_enabled):
+        return
+    total = config.effective_total_timesteps()
+    if total is None:
+        return
+    total_i = int(total)
+    if total_i <= 0:
+        return
+    eff = int(config.effective_min_best_checkpoint_timestep())
+    if eff < total_i:
+        return
+    new_warmup = max(1, total_i // 2)
+    logging.getLogger(__name__).warning(
+        "min_best_checkpoint_timestep (effective=%s) is >= total timesteps (%s); "
+        "clamping min_best_checkpoint_timestep to %s (50%% of total) so the "
+        "best-validation gate can still open during the run.",
+        eff,
+        total_i,
+        new_warmup,
+    )
+    config.validation.min_best_checkpoint_timestep = int(new_warmup)
 
 
 def validate_ppo_config(config: PPOConfig, *, strict: bool = True) -> None:
@@ -1292,6 +1329,8 @@ def validate_ppo_config(config: PPOConfig, *, strict: bool = True) -> None:
             "micro_bolus_low must be <= micro_bolus_high; got "
             f"low={act.micro_bolus_low}, high={act.micro_bolus_high}."
         )
+
+    apply_min_best_checkpoint_warmup_guard(config)
 
     if int(config.effective_min_best_checkpoint_timestep()) < 0:
         raise ValueError(

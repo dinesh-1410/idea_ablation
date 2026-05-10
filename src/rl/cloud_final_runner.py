@@ -6,10 +6,10 @@ PPO run on cloud-style hardware. They differ only in:
 
 - ``run_mode`` (``cloud_final_1m`` vs ``cloud_final_5m``);
 - requested total timesteps (``1_000_000`` vs ``5_000_000``);
-- ``best_validation_model.zip`` update policy:
+- ``best_validation_model.zip`` warm-up policy:
 
-  * 1M: never update (diagnostic / training-only run);
-  * 5M: update only after ``min_best_checkpoint_timestep = 2_000_000``;
+  * 1M: does **not** update ``best_validation_model.zip`` (validation runs for
+    metrics only); 5M: eligible after ``min_best_checkpoint_timestep = 1_500_000``;
 
 - numerical NaN/Inf emergency-stop callback (off for 1M, on for 5M).
 
@@ -34,6 +34,7 @@ without ever running PPO.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import logging
 import math
@@ -461,10 +462,7 @@ def resolve_cloud_final_config(
         cfg.logging.suppress_glucose_range_warnings = False
 
     cfg.__post_init__()
-    # Re-assert the 1M invariant after __post_init__ has set the
-    # validation flag for cloud_final_1m: even if the spec disagreed, the
-    # 1M run mode wins. (Belt-and-braces; the run-mode default already
-    # does this.)
+    # 1M run: always disable best-checkpoint writes (same as run-mode default).
     if spec.run_mode == "cloud_final_1m":
         cfg.validation.best_checkpoint_updates_enabled = False
     validate_ppo_config(cfg)
@@ -608,6 +606,7 @@ def format_run_complete_banner(
     best_validation_score: Optional[float],
     test_eval_status: Optional[str] = None,
     test_eval_pdf_path: Optional[Path] = None,
+    extra_completion_summary: Optional[Sequence[str]] = None,
 ) -> str:
     speed = (
         float(completed_total) / float(elapsed_seconds)
@@ -663,6 +662,9 @@ def format_run_complete_banner(
             str(test_eval_pdf_path) if test_eval_pdf_path is not None else "n/a"
         )
         lines.append(f"PDF report: {pdf_disp}")
+    if extra_completion_summary:
+        lines.append("")
+        lines.extend(list(extra_completion_summary))
     return "\n".join(lines)
 
 
@@ -714,13 +716,7 @@ def _atomic_write_json(path: Path, payload: Dict[str, Any]) -> Path:
 def _read_best_validation_metadata(
     paths: CheckpointPaths,
 ) -> Tuple[Optional[Path], Optional[float]]:
-    """Return the on-disk best checkpoint path and its score (if any).
-
-    For the 1M run this typically returns ``(None, None)`` because the
-    callback never writes ``best_validation_metadata.json``. For the 5M
-    run it returns the most recently saved entry once a validation pass
-    after ``min_best_checkpoint_timestep`` has improved the score.
-    """
+    """Return the on-disk best checkpoint path and its score (if any)."""
     best_path: Optional[Path] = (
         paths.best_model_path if paths.best_model_path.is_file() else None
     )
@@ -738,6 +734,36 @@ def _read_best_validation_metadata(
         except (OSError, json.JSONDecodeError, TypeError, ValueError):
             best_score = None
     return best_path, best_score
+
+
+def _read_last_validation_from_history(
+    paths: CheckpointPaths,
+) -> Tuple[Optional[float], Optional[int]]:
+    """Last row of ``validation_history.csv`` score and timestep (if any)."""
+    hist = paths.validation_history_path
+    if not hist.is_file():
+        return None, None
+    last_score: Optional[float] = None
+    last_ts: Optional[int] = None
+    try:
+        with hist.open(newline="", encoding="utf-8") as fh:
+            reader = csv.DictReader(fh)
+            for row in reader:
+                ts_raw = row.get("num_timesteps")
+                if ts_raw is not None and str(ts_raw).strip() != "":
+                    try:
+                        last_ts = int(float(ts_raw))
+                    except (TypeError, ValueError):
+                        pass
+                sc_raw = row.get("validation_score")
+                if sc_raw is not None and str(sc_raw).strip() != "":
+                    try:
+                        last_score = float(sc_raw)
+                    except (TypeError, ValueError):
+                        pass
+    except OSError:
+        return None, None
+    return last_score, last_ts
 
 
 def build_run_summary(
@@ -772,6 +798,10 @@ def build_run_summary(
     traceback_path: Optional[str] = None,
     validation_n_episodes_effective: Optional[int] = None,
     glucose_range_summary: Optional[Dict[str, int]] = None,
+    test_eval_checkpoint_type: Optional[str] = None,
+    test_eval_checkpoint_path: Optional[str] = None,
+    last_validation_score: Optional[float] = None,
+    last_validation_timestep: Optional[int] = None,
 ) -> Dict[str, Any]:
     avg_speed = (
         float(completed_total) / float(elapsed_seconds)
@@ -853,6 +883,32 @@ def build_run_summary(
             if best_validation_score is not None
             else None
         ),
+        "last_validation_score": (
+            float(last_validation_score)
+            if last_validation_score is not None
+            else None
+        ),
+        "last_validation_timestep": (
+            int(last_validation_timestep)
+            if last_validation_timestep is not None
+            else None
+        ),
+        "training_completed": str(training_status) == "COMPLETE",
+        "latest_checkpoint_exists": bool(
+            latest_model_path is not None and Path(latest_model_path).is_file()
+        ),
+        "final_model_exists": bool(
+            final_model_path is not None and Path(final_model_path).is_file()
+        ),
+        "best_validation_checkpoint_exists": bool(
+            best_model_path is not None and Path(best_model_path).is_file()
+        ),
+        "test_evaluation_checkpoint_used": (
+            str(test_eval_checkpoint_type)
+            if test_eval_checkpoint_type is not None
+            else "none"
+        ),
+        "test_eval_checkpoint_path": test_eval_checkpoint_path,
         "failed": bool(failed),
         "failure_message": failure_message,
         "failure_at_timestep": failure_at_step,
@@ -890,12 +946,28 @@ def resolve_post_training_test_eval_model(
 ) -> Tuple[Path, str, List[str]]:
     """Pick the checkpoint to load for the post-training test evaluation.
 
-    Returns ``(path, resolved_source_label, warning_lines)``.
+    Returns ``(path, checkpoint_kind, warning_lines)`` where ``checkpoint_kind``
+    is one of ``best_validation``, ``final``, or ``latest``.
+
+    Resolution order when ``model_source`` is ``best_validation``:
+
+    1. ``checkpoints/best_validation_model.zip`` (if present).
+    2. Else ``final_model.zip`` (if present and fallback allowed).
+    3. Else ``latest_model.zip`` (if present and fallback allowed).
+
+    When ``model_source`` is ``final``:
+
+    1. ``final_model.zip``; else ``latest_model.zip``.
     """
     final_z = paths.checkpoint_dir / "final_model.zip"
     latest_z = paths.checkpoint_dir / "latest_model.zip"
     best_z = paths.best_model_path
     warnings: List[str] = []
+
+    def _warn(msg: str) -> None:
+        print(msg, flush=True)
+        logger.warning("%s", msg.replace("\n", " | "))
+        warnings.append(msg)
 
     if model_source == "final":
         if final_z.is_file():
@@ -903,11 +975,9 @@ def resolve_post_training_test_eval_model(
         if latest_z.is_file():
             msg = (
                 "[TEST EVAL] Using latest_model.zip because final_model.zip "
-                "was not found. This should be reported clearly in the results."
+                "was not found."
             )
-            print(msg, flush=True)
-            logger.warning("%s", msg)
-            warnings.append(msg)
+            _warn(msg)
             return latest_z, "latest", warnings
         raise FileNotFoundError(
             "Post-training test evaluation requested a final checkpoint but "
@@ -917,20 +987,28 @@ def resolve_post_training_test_eval_model(
     if model_source == "best_validation":
         if best_z.is_file():
             return best_z, "best_validation", warnings
-        if allow_fallback_to_final and final_z.is_file():
-            msg = (
-                "[FINAL EVAL WARNING] Using final_model.zip because "
-                "best_validation_model.zip was not found.\n"
-                "This should be reported clearly in the final results."
+        if not allow_fallback_to_final:
+            raise FileNotFoundError(
+                f"Post-training test evaluation requested {best_z.name} but it "
+                "is missing, and fallback is disabled."
             )
-            print(msg, flush=True)
-            logger.warning("%s", msg.replace("\n", " | "))
-            warnings.append(msg)
+        if final_z.is_file():
+            msg = (
+                "[TEST EVAL] Using final_model.zip because "
+                "best_validation_model.zip was not found."
+            )
+            _warn(msg)
             return final_z, "final", warnings
+        if latest_z.is_file():
+            msg = (
+                "[TEST EVAL] Using latest_model.zip because "
+                "best_validation_model.zip and final_model.zip were not found."
+            )
+            _warn(msg)
+            return latest_z, "latest", warnings
         raise FileNotFoundError(
-            "Post-training test evaluation requested "
-            f"{best_z} but it is missing, and fallback to {final_z} is "
-            f"{'disabled' if not allow_fallback_to_final else 'impossible (file missing)' }."
+            "Post-training test evaluation: no checkpoint found (tried "
+            f"{best_z.name}, {final_z.name}, {latest_z.name})."
         )
 
     raise ValueError(f"unsupported model_source: {model_source!r}")
@@ -955,6 +1033,8 @@ def run_post_training_test_evaluation(
         "output_dir": None,
         "error": None,
         "warnings": [],
+        "checkpoint_type": None,
+        "checkpoint_path": None,
     }
     if not run_test_eval:
         return out
@@ -963,12 +1043,14 @@ def run_post_training_test_evaluation(
         getattr(args, "no_test_eval_fallback_to_final", False)
     )
     try:
-        model_path, model_source, warns = resolve_post_training_test_eval_model(
+        model_path, ckpt_kind, warns = resolve_post_training_test_eval_model(
             paths,
             model_source=str(spec.test_eval_model_source),
             allow_fallback_to_final=allow_fb,
         )
         out["warnings"] = list(warns)
+        out["checkpoint_type"] = str(ckpt_kind)
+        out["checkpoint_path"] = str(model_path)
 
         eval_root = paths.experiment_root / str(spec.test_eval_output_subdir)
         out_paths = resolve_evaluation_output_paths(eval_root)
@@ -1044,6 +1126,10 @@ def run_post_training_test_evaluation(
         timing.stop()
 
         best_score, _best_path_unused = _read_best_validation_metadata(paths)
+        hist_val_score, hist_val_ts = _read_last_validation_from_history(paths)
+        report_best_validation = (
+            best_score if best_score is not None else hist_val_score
+        )
 
         ppo_m, base_m = merge_paired_per_episode_deltas(ppo_eps, base_eps)
         all_step = list(ppo_steps) + list(base_steps)
@@ -1079,8 +1165,8 @@ def run_post_training_test_evaluation(
             action_bounds=bounds,
             safety_shield_enabled=True,
             deterministic_policy=True,
-            best_validation_score=best_score,
-            validation_checkpoint_timestep=None,
+            best_validation_score=report_best_validation,
+            validation_checkpoint_timestep=hist_val_ts,
             extra={
                 "experiment_dir": str(paths.experiment_root),
                 "post_training_test_eval": True,
@@ -1088,6 +1174,10 @@ def run_post_training_test_evaluation(
                 "script": spec.script_name,
                 "elapsed_seconds": float(timing.elapsed_seconds),
                 "elapsed_hhmmss": timing.elapsed_hhmmss,
+                "test_eval_checkpoint_type": str(ckpt_kind),
+                "test_eval_checkpoint_path": str(model_path),
+                "last_validation_score_from_history": hist_val_score,
+                "best_validation_metadata_score": best_score,
             },
         )
         save_evaluation_metadata(meta, out_paths.metadata_json)
@@ -1611,6 +1701,9 @@ def run_cloud_final_training(
     best_model_path, best_validation_score = _read_best_validation_metadata(
         paths
     )
+    last_validation_score, last_validation_timestep = (
+        _read_last_validation_from_history(paths)
+    )
 
     if exit_code == 0:
         rte_flag = getattr(args, "run_test_eval", None)
@@ -1630,9 +1723,10 @@ def run_cloud_final_training(
             te_result_holder = dict(te_result)
             test_eval_status_out = str(te_result.get("status") or "UNKNOWN")
             if test_eval_status_out == "COMPLETE":
+                test_eval_status_out = "PASS"
                 diagnostics.set_phase(PHASE_PDF_REPORT_GENERATION)
                 pdf_status_out = (
-                    "COMPLETE" if te_result.get("pdf_path") else "FAILED"
+                    "PASS" if te_result.get("pdf_path") else "FAILED"
                 )
             elif test_eval_status_out == "SKIPPED":
                 pdf_status_out = "SKIPPED"
@@ -1686,6 +1780,14 @@ def run_cloud_final_training(
             else None
         ),
         glucose_range_summary=glucose_range_summary,
+        test_eval_checkpoint_type=te_result_holder.get("checkpoint_type"),
+        test_eval_checkpoint_path=(
+            str(te_result_holder["checkpoint_path"])
+            if te_result_holder.get("checkpoint_path")
+            else None
+        ),
+        last_validation_score=last_validation_score,
+        last_validation_timestep=last_validation_timestep,
     )
     save_run_summary(run_summary, paths.experiment_root)
 
@@ -1694,6 +1796,16 @@ def run_cloud_final_training(
         banner_pdf = Path(str(te_result_holder["pdf_path"]))
 
     if exit_code == 0:
+        te_ck = str(te_result_holder.get("checkpoint_type") or "none")
+        extra_summary = [
+            "Run completion summary:",
+            f"  Training completed: {'YES' if training_status_out == 'COMPLETE' else 'NO'}",
+            f"  Latest checkpoint exists: {'YES' if latest_model_path and latest_model_path.is_file() else 'NO'}",
+            f"  Final model exists: {'YES' if final_model_path and final_model_path.is_file() else 'NO'}",
+            f"  Best validation checkpoint exists: {'YES' if best_model_path and best_model_path.is_file() else 'NO'}",
+            f"  Test evaluation checkpoint used: {te_ck}",
+            f"  Final test evaluation: {test_eval_status_out}",
+        ]
         print(
             format_run_complete_banner(
                 spec=spec,
@@ -1710,6 +1822,7 @@ def run_cloud_final_training(
                 best_validation_score=best_validation_score,
                 test_eval_status=test_eval_status_out,
                 test_eval_pdf_path=banner_pdf,
+                extra_completion_summary=extra_summary,
             ),
             flush=True,
         )

@@ -903,7 +903,7 @@ class _FakeModel:
     def save_calls(self) -> List[str]:
         return list(self._save_calls)
 
-    def save(self, path: str) -> None:
+    def save(self, path: str, **_kwargs: Any) -> None:
         # Mimic SB3 save: write a minimal zip-like file.
         target = Path(path).with_suffix(".zip")
         target.parent.mkdir(parents=True, exist_ok=True)

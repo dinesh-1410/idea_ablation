@@ -7,12 +7,13 @@ and never train a real PPO model. They cover:
 2. the overshoot stays under one rollout batch (``< 24576``);
 3. the 1M script disables :class:`NumericalEmergencyStopCallback`;
 4. the 5M script enables :class:`NumericalEmergencyStopCallback`;
-5. the 1M script forces ``best_checkpoint_updates_enabled=False``;
+5. the 1M script **never** updates ``best_validation_model.zip`` (validation
+   metrics only);
 6. the 5M script sets ``best_checkpoint_updates_enabled=True`` plus
-   ``min_best_checkpoint_timestep=2_000_000``;
-7. validation **before** 2M timesteps in the 5M run does not update
+   ``min_best_checkpoint_timestep=1_500_000``;
+7. validation **before** 1.5M timesteps in the 5M run does not update
    ``best_validation_model.zip``;
-8. validation **at/after** 2M timesteps in the 5M run can update
+8. validation **at/after** 1.5M timesteps in the 5M run can update
    ``best_validation_model.zip`` when the score improves;
 9. ``checkpoint_freq_steps`` and ``validation_freq_steps`` are both
    ``250_000`` for both scripts;
@@ -44,6 +45,7 @@ from src.rl.cloud_final_runner import (
     CloudFinalRunSpec,
     compute_overshoot_summary,
     resolve_cloud_final_config,
+    resolve_post_training_test_eval_model,
 )
 from src.rl.ppo_config import (
     PPOConfig,
@@ -165,14 +167,14 @@ def test_1m_spec_disables_emergency_stop_and_best_updates(
     assert spec.include_numerical_emergency_stop is False
 
 
-def test_5m_spec_enables_emergency_stop_and_best_updates_after_2m(
+def test_5m_spec_enables_emergency_stop_and_best_updates_after_1p5m(
     script_5m: ModuleType,
 ) -> None:
     spec: CloudFinalRunSpec = script_5m.CLOUD_FINAL_5M_SPEC
     assert spec.run_mode == "cloud_final_5m"
     assert spec.requested_total_timesteps == 5_000_000
     assert spec.best_checkpoint_updates_enabled is True
-    assert spec.min_best_checkpoint_timestep == 2_000_000
+    assert spec.min_best_checkpoint_timestep == 1_500_000
     assert spec.include_numerical_emergency_stop is True
 
 
@@ -241,7 +243,7 @@ def test_resolved_1m_config_disables_emergency_stop(
     assert cfg.validation.validation_freq_steps == 250_000
 
 
-def test_resolved_5m_config_enables_emergency_stop_and_2m_warmup(
+def test_resolved_5m_config_enables_emergency_stop_and_1p5m_warmup(
     tmp_path: Path, script_5m: ModuleType
 ) -> None:
     spec: CloudFinalRunSpec = script_5m.CLOUD_FINAL_5M_SPEC
@@ -251,8 +253,8 @@ def test_resolved_5m_config_enables_emergency_stop_and_2m_warmup(
     assert cfg.run_mode == "cloud_final_5m"
     assert cfg.emergency_stop.enabled is True
     assert cfg.validation.best_checkpoint_updates_enabled is True
-    assert cfg.validation.min_best_checkpoint_timestep == 2_000_000
-    assert cfg.effective_min_best_checkpoint_timestep() == 2_000_000
+    assert cfg.validation.min_best_checkpoint_timestep == 1_500_000
+    assert cfg.effective_min_best_checkpoint_timestep() == 1_500_000
     assert cfg.checkpoint.checkpoint_freq_steps == 250_000
     assert cfg.validation.validation_freq_steps == 250_000
 
@@ -282,11 +284,11 @@ def test_resolved_config_marks_run_mode_default_for_1m(tmp_path: Path) -> None:
     cfg = PPOConfig(
         run_mode="cloud_final_1m",
         experiment_name="cloud_final_1m_default",
+        total_timesteps=1_000_000,
     )
     cfg.paths.experiment_output_root = tmp_path
     assert cfg.validation.best_checkpoint_updates_enabled is False
-    # The 1M warm-up gate is set high enough to be effectively unreachable.
-    assert cfg.effective_min_best_checkpoint_timestep() >= 10**12
+    assert cfg.effective_min_best_checkpoint_timestep() == 500_000
 
 
 # -----------------------------------------------------------------------------
@@ -379,7 +381,7 @@ class _SaveTrackingModel:
     ) -> Tuple[np.ndarray, None]:
         return np.array([0.8, 0.0], dtype=np.float32), None
 
-    def save(self, path: str) -> None:
+    def save(self, path: str, **kwargs: Any) -> None:
         target = Path(path).with_suffix(".zip")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(b"fake-zip")
@@ -401,12 +403,12 @@ def _build_validation_callback_for(
 
 
 @requires_sb3
-def test_5m_validation_before_2m_does_not_update_best_validation_model(
+def test_5m_validation_before_1p5m_does_not_update_best_validation_model(
     tmp_path: Path,
 ) -> None:
     cfg = PPOConfig(
         run_mode="cloud_final_5m",
-        experiment_name="cloud_final_5m_pre_2m",
+        experiment_name="cloud_final_5m_pre_1p5m",
         total_timesteps=5_000_000,
     )
     cfg.paths.experiment_output_root = tmp_path
@@ -415,7 +417,7 @@ def test_5m_validation_before_2m_does_not_update_best_validation_model(
     model = _SaveTrackingModel()
     cb = _build_validation_callback_for(cfg=cfg, paths=paths, model=model)
 
-    outcome = cb.run_once(num_timesteps=1_500_000)
+    outcome = cb.run_once(num_timesteps=1_000_000)
 
     assert outcome.best_checkpoint_updates_enabled is True
     assert outcome.eligible_for_best_checkpoint is False
@@ -432,12 +434,12 @@ def test_5m_validation_before_2m_does_not_update_best_validation_model(
 
 
 @requires_sb3
-def test_5m_validation_after_2m_updates_best_validation_model(
+def test_5m_validation_after_1p5m_updates_best_validation_model(
     tmp_path: Path,
 ) -> None:
     cfg = PPOConfig(
         run_mode="cloud_final_5m",
-        experiment_name="cloud_final_5m_post_2m",
+        experiment_name="cloud_final_5m_post_1p5m",
         total_timesteps=5_000_000,
     )
     cfg.paths.experiment_output_root = tmp_path
@@ -446,7 +448,7 @@ def test_5m_validation_after_2m_updates_best_validation_model(
     model = _SaveTrackingModel()
     cb = _build_validation_callback_for(cfg=cfg, paths=paths, model=model)
 
-    outcome = cb.run_once(num_timesteps=2_500_000)
+    outcome = cb.run_once(num_timesteps=2_000_000)
 
     assert outcome.best_checkpoint_updates_enabled is True
     assert outcome.eligible_for_best_checkpoint is True
@@ -457,12 +459,12 @@ def test_5m_validation_after_2m_updates_best_validation_model(
     payload = json.loads(
         paths.best_metadata_path.read_text(encoding="utf-8")
     )
-    assert int(payload["num_timesteps"]) == 2_500_000
+    assert int(payload["num_timesteps"]) == 2_000_000
     assert payload["eligible_for_best_checkpoint"] is True
 
 
 @requires_sb3
-def test_1m_validation_never_updates_best_validation_model(
+def test_1m_validation_does_not_update_best_validation_model(
     tmp_path: Path,
 ) -> None:
     cfg = PPOConfig(
@@ -476,8 +478,6 @@ def test_1m_validation_never_updates_best_validation_model(
     model = _SaveTrackingModel()
     cb = _build_validation_callback_for(cfg=cfg, paths=paths, model=model)
 
-    # Even at the very end of the 1M run the best-model file must not be
-    # written.
     outcome = cb.run_once(num_timesteps=1_007_616)
 
     assert outcome.best_checkpoint_updates_enabled is False
@@ -495,6 +495,7 @@ def test_1m_spec_post_training_test_eval_defaults(script_1m: ModuleType) -> None
     spec: CloudFinalRunSpec = script_1m.CLOUD_FINAL_1M_SPEC
     assert spec.auto_run_test_eval is True
     assert spec.test_eval_model_source == "final"
+    assert spec.test_eval_allow_fallback_to_final is True
     assert spec.test_eval_output_subdir == "final_evaluation_1m"
 
 
@@ -504,3 +505,44 @@ def test_5m_spec_post_training_test_eval_defaults(script_5m: ModuleType) -> None
     assert spec.test_eval_model_source == "best_validation"
     assert spec.test_eval_allow_fallback_to_final is True
     assert spec.test_eval_output_subdir == "final_evaluation_5m"
+
+
+def test_resolve_post_training_prefers_best_then_final_then_latest(
+    tmp_path: Path,
+) -> None:
+    cfg = PPOConfig(
+        run_mode="cloud_final_1m",
+        experiment_name="resolve_ckpt",
+        total_timesteps=100_000,
+    )
+    cfg.paths.experiment_output_root = tmp_path
+    paths = resolve_checkpoint_paths(cfg)
+    paths.ensure_directories()
+    ck = paths.checkpoint_dir
+    (ck / "latest_model.zip").write_bytes(b"a")
+    path, kind, warns = resolve_post_training_test_eval_model(
+        paths,
+        model_source="best_validation",
+        allow_fallback_to_final=True,
+    )
+    assert kind == "latest"
+    assert path.name == "latest_model.zip"
+    assert warns
+
+    (ck / "final_model.zip").write_bytes(b"b")
+    path, kind, warns = resolve_post_training_test_eval_model(
+        paths,
+        model_source="best_validation",
+        allow_fallback_to_final=True,
+    )
+    assert kind == "final"
+    assert path.name == "final_model.zip"
+
+    (paths.best_model_path).write_bytes(b"c")
+    path, kind, warns = resolve_post_training_test_eval_model(
+        paths,
+        model_source="best_validation",
+        allow_fallback_to_final=True,
+    )
+    assert kind == "best_validation"
+    assert not warns

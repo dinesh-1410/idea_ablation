@@ -5,8 +5,9 @@ first 250k checkpoint/validation cycle. Intended for Colab smoke checks::
 
     python scripts/train_ppo_cloud_debug_300k.py --skip-test-eval
 
-``run_mode`` remains ``cloud_final_1m`` (shared 1M validation/best-checkpoint
-policies). This script is **not** part of pytest.
+``run_mode`` remains ``cloud_final_1m`` (same validation and best-checkpoint
+defaults as the 1M script; see :mod:`scripts.train_ppo_cloud_1m`). This script is
+**not** part of pytest.
 """
 from __future__ import annotations
 
