@@ -1677,18 +1677,15 @@ def _make_validation_callback_class() -> Any:
             self._paths.ensure_directories()
 
         def _resolve_n_episodes(self, *, at_timesteps: int) -> int:
+            del at_timesteps  # episode budget is warmup-independent (see VAL_CONFIG logs).
             if self._n_episodes_override is not None:
                 return int(self._n_episodes_override)
             cfg_n = _resolve_validation_episode_count(self._config)
             if cfg_n is not None:
                 return int(cfg_n)
-            rm = str(self._config.run_mode)
-            if rm == "cloud_final_3m":
-                warmup = int(
-                    self._config.effective_min_best_checkpoint_timestep()
-                )
-                if int(at_timesteps) < warmup:
-                    return 10
+            tv = self._config.validation.training_validation_episodes
+            if tv is not None:
+                return max(1, int(tv))
             try:
                 return _count_validation_pairs(self._config)
             except Exception:
@@ -1698,6 +1695,29 @@ def _make_validation_callback_class() -> Any:
                     exc_info=True,
                 )
                 return 10
+
+        def _timing_emit_validation(self, line: str) -> None:
+            log_path = (
+                self._paths.progress_log_path
+                if bool(self._config.progress.log_to_file)
+                else None
+            )
+            _emit_progress(
+                line=line,
+                log_to_console=bool(self._config.progress.log_to_console),
+                log_path=log_path,
+            )
+
+        def _validation_pair_count_maybe(self) -> Optional[int]:
+            try:
+                return int(_count_validation_pairs(self._config))
+            except Exception:
+                logger.warning(
+                    "rl.callbacks: could not count validation patient-day pairs "
+                    "for VAL_CONFIG",
+                    exc_info=True,
+                )
+                return None
 
         def _on_step(self) -> bool:
             if not bool(self._config.validation.enabled):
@@ -1721,10 +1741,42 @@ def _make_validation_callback_class() -> Any:
         def run_once(self, *, num_timesteps: int) -> ValidationOutcome:
             if self._diagnostics is not None:
                 self._diagnostics.set_phase(PHASE_VALIDATION)
-            t_val = time.perf_counter()
+            total_val_t0 = time.perf_counter()
+            log_path = (
+                self._paths.progress_log_path
+                if bool(self._config.progress.log_to_file)
+                else None
+            )
+
             n_episodes = self._resolve_n_episodes(at_timesteps=num_timesteps)
+            total_pairs = self._validation_pair_count_maybe()
+            tp_str = (
+                str(int(total_pairs))
+                if total_pairs is not None
+                else "unknown"
+            )
+            full_val = (
+                "YES"
+                if total_pairs is not None
+                and int(n_episodes) >= int(total_pairs)
+                else "NO"
+            )
+            self._timing_emit_validation(
+                f"[VAL_CONFIG] timestep={int(num_timesteps):,} "
+                f"n_eval_episodes={int(n_episodes)} "
+                f"validation_split={self._config.validation.split} "
+                f"total_pairs={tp_str} using_full_validation={full_val}"
+            )
+            self._timing_emit_validation(
+                f"[VAL_TIMING] timestep={int(num_timesteps):,} "
+                f"validation_start episodes={int(n_episodes)}"
+            )
             self._announce_start(num_timesteps, n_episodes)
 
+            self._timing_emit_validation(
+                f"[VAL_TIMING] timestep={int(num_timesteps):,} rollout_start"
+            )
+            t_roll0 = time.perf_counter()
             factory = self._env_factory or build_validation_env_factory(
                 self._config
             )
@@ -1745,28 +1797,28 @@ def _make_validation_callback_class() -> Any:
                     exc_info=True,
                 )
                 raise
-            val_dt = time.perf_counter() - t_val
-            if self._diagnostics is not None:
-                self._diagnostics.add_validation_time(val_dt)
-            timer_line = (
-                f"[TIMER] validation at {num_timesteps:,} took {val_dt:.3f}s "
-                f"({n_episodes} episodes)"
+            t_roll1 = time.perf_counter()
+            self._timing_emit_validation(
+                f"[VAL_TIMING] timestep={int(num_timesteps):,} "
+                f"rollout_done seconds={t_roll1 - t_roll0:.3f}"
             )
-            log_path = (
-                self._paths.progress_log_path
-                if bool(self._config.progress.log_to_file)
-                else None
+
+            self._timing_emit_validation(
+                f"[VAL_TIMING] timestep={int(num_timesteps):,} "
+                "metric_compute_start"
             )
-            _emit_progress(
-                line=timer_line,
-                log_to_console=bool(self._config.progress.log_to_console),
-                log_path=log_path,
-            )
+            t_mc0 = time.perf_counter()
             score = float(
                 compute_validation_score(
                     aggregate, weights=self._config.validation
                 )
             )
+            t_mc1 = time.perf_counter()
+            self._timing_emit_validation(
+                f"[VAL_TIMING] timestep={int(num_timesteps):,} "
+                f"metric_compute_done seconds={t_mc1 - t_mc0:.3f}"
+            )
+
             min_eligible = int(
                 self._config.effective_min_best_checkpoint_timestep()
             )
@@ -1785,17 +1837,76 @@ def _make_validation_callback_class() -> Any:
                 )
             else:
                 best_update_skipped_reason = ""
+
             improved = False
-            if eligible:
-                improved = self._update_best_if_improved(score)
-            is_best_validation_model = bool(eligible and improved)
             best_path: Optional[Path] = None
-            if is_best_validation_model:
-                best_path = self._save_best_model(
-                    num_timesteps=num_timesteps,
-                    score=score,
-                    aggregate=aggregate,
+            t_b0 = time.perf_counter()
+            self._timing_emit_validation(
+                f"[VAL_TIMING] timestep={int(num_timesteps):,} "
+                f"best_checkpoint_check_start eligible="
+                f"{'YES' if eligible else 'NO'}"
+            )
+            if not best_updates_enabled:
+                pass
+            elif not ts_reached_warmup:
+                self._timing_emit_validation(
+                    f"[VAL_TIMING] timestep={int(num_timesteps):,} "
+                    "best_checkpoint_skipped reason=warmup_not_reached "
+                    f"min_best_checkpoint_timestep={min_eligible:,}"
                 )
+            elif eligible:
+                prior_best = self._best_score
+                improved = self._update_best_if_improved(score)
+                if not improved:
+                    best_s = (
+                        f"{float(prior_best):.6f}"
+                        if prior_best is not None
+                        else "n/a"
+                    )
+                    self._timing_emit_validation(
+                        f"[VAL_TIMING] timestep={int(num_timesteps):,} "
+                        "best_checkpoint_skipped reason=score_not_improved "
+                        f"current={score:.6f} best={best_s}"
+                    )
+                if improved:
+                    bp = self._paths.best_model_path
+                    self._timing_emit_validation(
+                        f"[VAL_TIMING] timestep={int(num_timesteps):,} "
+                        f"best_checkpoint_save_start path={bp}"
+                    )
+                    t_sz0 = time.perf_counter()
+                    best_written = self._write_best_model_checkpoint()
+                    t_sz1 = time.perf_counter()
+                    self._timing_emit_validation(
+                        f"[VAL_TIMING] timestep={int(num_timesteps):,} "
+                        f"best_checkpoint_save_done seconds={t_sz1 - t_sz0:.3f}"
+                    )
+                    mp = self._paths.best_metadata_path
+                    self._timing_emit_validation(
+                        f"[VAL_TIMING] timestep={int(num_timesteps):,} "
+                        f"best_metadata_save_start path={mp}"
+                    )
+                    t_md0 = time.perf_counter()
+                    self._write_best_checkpoint_metadata(
+                        num_timesteps=num_timesteps,
+                        score=score,
+                        aggregate=aggregate,
+                        best_path=best_written,
+                    )
+                    t_md1 = time.perf_counter()
+                    self._timing_emit_validation(
+                        f"[VAL_TIMING] timestep={int(num_timesteps):,} "
+                        f"best_metadata_save_done seconds={t_md1 - t_md0:.3f}"
+                    )
+                    best_path = best_written
+
+            t_b1 = time.perf_counter()
+            self._timing_emit_validation(
+                f"[VAL_TIMING] timestep={int(num_timesteps):,} "
+                f"best_checkpoint_check_done seconds={t_b1 - t_b0:.3f}"
+            )
+
+            is_best_validation_model = bool(eligible and improved)
 
             current_best_on_disk = (
                 str(self._paths.best_model_path)
@@ -1886,6 +1997,13 @@ def _make_validation_callback_class() -> Any:
                 log_path=log_path,
             )
             self._announce_finish(outcome, n_episodes)
+            val_dt_total = time.perf_counter() - total_val_t0
+            if self._diagnostics is not None:
+                self._diagnostics.add_validation_time(val_dt_total)
+            self._timing_emit_validation(
+                f"[VAL_TIMING] timestep={int(num_timesteps):,} "
+                f"validation_total_done seconds={val_dt_total:.3f}"
+            )
             return outcome
 
         def _record_validation_to_tensorboard(
@@ -2019,13 +2137,7 @@ def _make_validation_callback_class() -> Any:
                 return True
             return False
 
-        def _save_best_model(
-            self,
-            *,
-            num_timesteps: int,
-            score: float,
-            aggregate: Mapping[str, Any],
-        ) -> Path:
+        def _write_best_model_checkpoint(self) -> Path:
             if str(self._config.run_mode) == "cloud_final_1m":
                 raise RuntimeError(
                     "best_validation_model.zip must not be written in "
@@ -2037,6 +2149,16 @@ def _make_validation_callback_class() -> Any:
                 appended = best.with_suffix(".zip")
                 if appended.is_file():
                     best = appended
+            return best
+
+        def _write_best_checkpoint_metadata(
+            self,
+            *,
+            num_timesteps: int,
+            score: float,
+            aggregate: Mapping[str, Any],
+            best_path: Path,
+        ) -> None:
             metadata = {
                 "timestep": int(num_timesteps),
                 "num_timesteps": int(num_timesteps),
@@ -2046,7 +2168,7 @@ def _make_validation_callback_class() -> Any:
                 ),
                 "eligible_for_best_checkpoint": True,
                 "best_validation_score_so_far": float(score),
-                "model_path": str(best),
+                "model_path": str(best_path),
                 "aggregate_metrics": _json_safe(dict(aggregate)),
                 "timestamp_utc": datetime.now(timezone.utc).isoformat(),
                 "config_snapshot_path": str(self._paths.config_snapshot_path),
@@ -2061,7 +2183,6 @@ def _make_validation_callback_class() -> Any:
                     "rl.callbacks: failed to write best_validation_metadata",
                     exc_info=True,
                 )
-            return best
 
         def _announce_start(
             self, num_timesteps: int, n_episodes: int

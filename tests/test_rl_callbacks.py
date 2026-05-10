@@ -91,6 +91,39 @@ def test_progress_interval_method_on_config() -> None:
     assert cfg.resolve_progress_interval(5_000_000) == 250_000
 
 
+@requires_sb3
+def test_cloud_final_3m_training_validation_episode_budget_independent_of_warmup(
+    tmp_path: Path,
+) -> None:
+    cfg = PPOConfig(
+        run_mode="cloud_final_3m",
+        experiment_name="ep_budget",
+        total_timesteps=3_000_000,
+    )
+    cfg.paths.experiment_output_root = tmp_path
+    assert cfg.validation.training_validation_episodes == 50
+    paths = _checkpoint_paths_for_tmp(tmp_path)
+    cb = ValidationCallback(cfg, paths)
+    assert cb._resolve_n_episodes(at_timesteps=500_000) == 50
+    assert cb._resolve_n_episodes(at_timesteps=2_000_000) == 50
+
+
+@requires_sb3
+def test_cloud_final_3m_validation_n_episodes_overrides_training_cap(
+    tmp_path: Path,
+) -> None:
+    cfg = PPOConfig(
+        run_mode="cloud_final_3m",
+        experiment_name="n_ep_ovr",
+        total_timesteps=3_000_000,
+    )
+    cfg.paths.experiment_output_root = tmp_path
+    cfg.validation.n_episodes = 12
+    paths = _checkpoint_paths_for_tmp(tmp_path)
+    cb = ValidationCallback(cfg, paths)
+    assert cb._resolve_n_episodes(at_timesteps=500_000) == 12
+
+
 # -----------------------------------------------------------------------------
 # Test 2: validation_score on a known metric dict
 # -----------------------------------------------------------------------------

@@ -256,6 +256,7 @@ def test_resolved_3m_config_enables_emergency_stop_and_2m_warmup(
     assert cfg.validation.best_checkpoint_updates_enabled is True
     assert cfg.validation.min_best_checkpoint_timestep == 2_000_000
     assert cfg.effective_min_best_checkpoint_timestep() == 2_000_000
+    assert cfg.validation.training_validation_episodes == 50
     assert cfg.checkpoint.checkpoint_freq_steps == 250_000
     assert cfg.validation.validation_freq_steps == 250_000
 

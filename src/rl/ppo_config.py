@@ -628,6 +628,15 @@ class PPOValidationConfig:
     n_episodes: Optional[int] = None
     """``None`` (or ``"all"``/``"all_validation_pairs"``) means evaluate
     every patient-day in the split. Set an integer for faster smoke-runs."""
+    training_validation_episodes: Optional[int] = None
+    """Fixed episode cap for training-time validation when :attr:`n_episodes`
+    does not impose a numeric cap (and no per-callback override is passed).
+
+    For ``cloud_final_3m`` this defaults (see :meth:`PPOConfig.__post_init__`)
+    to ``50`` so validation frequency stays predictable before and after
+    ``min_best_checkpoint_timestep``; best-checkpoint eligibility only gates
+    *writes*, never the rollout budget."""
+
     deterministic_policy: bool = True
     split: SplitName = "validation"
     action_logging: bool = False
@@ -849,6 +858,9 @@ class PPOConfig:
         # overwrite best_validation_model.zip (full best selection is for 3M runs).
         if self.run_mode == "cloud_final_1m":
             self.validation.best_checkpoint_updates_enabled = False
+        if self.run_mode == "cloud_final_3m":
+            if self.validation.training_validation_episodes is None:
+                self.validation.training_validation_episodes = 50
 
     def _effective_seed(self) -> int:
         if self.seed_override is not None:
@@ -1472,6 +1484,11 @@ def ppo_config_to_mapping(cfg: PPOConfig) -> dict[str, Any]:
         "validation_n_episodes": (
             None if cfg.validation.n_episodes is None
             else int(cfg.validation.n_episodes)
+        ),
+        "validation_training_validation_episodes": (
+            None
+            if cfg.validation.training_validation_episodes is None
+            else int(cfg.validation.training_validation_episodes)
         ),
         "best_model_metric": "validation_score",
         "best_model_mode": str(cfg.validation.score_mode),
