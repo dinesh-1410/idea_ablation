@@ -1,0 +1,46 @@
+{
+  "timestep": 2750000,
+  "num_timesteps": 2750000,
+  "validation_score": 72.45833333333331,
+  "min_best_checkpoint_timestep": 2000000,
+  "eligible_for_best_checkpoint": true,
+  "best_validation_score_so_far": 72.45833333333331,
+  "model_path": "/content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/best_validation_model.zip",
+  "aggregate_metrics": {
+    "n_episodes": 50,
+    "mean_TIR_70_180": 76.63194444444443,
+    "mean_TIR_70_250": 94.09027777777777,
+    "mean_TBR_70": 0.8125,
+    "mean_TBR_54": 0.0,
+    "mean_TAR_180": 22.55555555555556,
+    "mean_TAR_250": 5.097222222222222,
+    "mean_glucose": 147.74674152328092,
+    "mean_glucose_cv": 32.66597514366647,
+    "mean_total_insulin": 19.638604573480116,
+    "mean_basal_insulin_u": 9.157981071205139,
+    "mean_micro_bolus_insulin_u": 10.480623502274975,
+    "mean_shield_intervention_rate": 0.0,
+    "failure_count": 0,
+    "failure_rate": 0.0,
+    "failure_rate_percent": 0.0,
+    "mean_episode_reward": -27.25050271093486,
+    "mean_terminal_penalty_total": 0.0,
+    "mean_glucose_risk_penalty_total": 15.998279397162841,
+    "mean_hypo_threshold_penalty_total": 1.4154398564830788,
+    "mean_severe_hypo_penalty_total": 0.0,
+    "mean_hyperglycemia_180_penalty_total": 4.27489226946435,
+    "mean_hyperglycemia_250_penalty_total": 4.8265445329618775,
+    "mean_insulin_excess_penalty_total": 0.6560097415349062,
+    "mean_action_change_penalty_total": 0.07933691332780286,
+    "mean_iob_penalty_total": 0.0,
+    "termination_reason_counts": {
+      "time_limit_truncation": 50
+    },
+    "last_failure_reason_counts": {
+      "(none)": 50
+    }
+  },
+  "timestamp_utc": "2026-05-10T16:48:24.476914+00:00",
+  "config_snapshot_path": "/content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/config_snapshots/ppo_config_snapshot.json",
+  "validation_history_path": "/content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/validation/validation_history.csv"
+}

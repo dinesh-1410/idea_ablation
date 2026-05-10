@@ -1,0 +1,261 @@
+[TIMER] env construction took 9.580s (SubprocVecEnv, n_envs=8, n_steps=3072)
+[TRAIN] Starting run: target=3,022,848 steps | run_mode=cloud_final_3m | n_envs=8 | n_steps=3072 | interval=250,000
+[PROGRESS] Completed 100,000 timesteps | elapsed 00:01:23 | speed 1205 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 200,000 timesteps | elapsed 00:02:44 | speed 1215 steps/s | n_envs=8 | n_steps=3072
+[CKPT] Saved latest checkpoint at 250,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 250,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/checkpoint_step_000250000.zip
+[TIMER] checkpoint at 250,000 took 0.099s
+[VAL_CONFIG] timestep=250,000 n_eval_episodes=50 validation_split=validation total_pairs=2500 using_full_validation=NO
+[VAL_TIMING] timestep=250,000 validation_start episodes=50
+[VAL] Started validation at 250,000 steps on 50 episodes.
+[VAL_TIMING] timestep=250,000 rollout_start
+[VAL_TIMING] timestep=250,000 rollout_done seconds=19.593
+[VAL_TIMING] timestep=250,000 metric_compute_start
+[VAL_TIMING] timestep=250,000 metric_compute_done seconds=0.000
+[VAL_TIMING] timestep=250,000 best_checkpoint_check_start eligible=NO
+[VAL_TIMING] timestep=250,000 best_checkpoint_skipped reason=warmup_not_reached min_best_checkpoint_timestep=2,000,000
+[VAL_TIMING] timestep=250,000 best_checkpoint_check_done seconds=0.000
+[TIMER] TensorBoard validation scalars at 250,000 took 0.000s
+[VAL] Finished at timestep 250,000: score=-82.203 | TIR70-180=35.0% | TBR<70=0.0% | TBR<54=0.0% | TAR>250=42.4% | failures=48/50 episodes (96.0%)
+[VAL] episode_end_summary counts: {'glucose_above_450': 48, 'time_limit_truncation': 2}
+[VAL] Not eligible for best-checkpoint selection until 2,000,000 steps.
+[VAL_TIMING] timestep=250,000 validation_total_done seconds=19.604
+[PROGRESS] Completed 300,000 timesteps | elapsed 00:04:26 | speed 1124 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 400,000 timesteps | elapsed 00:05:49 | speed 1146 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 500,000 timesteps | elapsed 00:07:10 | speed 1162 steps/s | n_envs=8 | n_steps=3072
+[CKPT] Saved latest checkpoint at 500,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 500,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/checkpoint_step_000500000.zip
+[TIMER] checkpoint at 500,000 took 0.093s
+[VAL_CONFIG] timestep=500,000 n_eval_episodes=50 validation_split=validation total_pairs=2500 using_full_validation=NO
+[VAL_TIMING] timestep=500,000 validation_start episodes=50
+[VAL] Started validation at 500,000 steps on 50 episodes.
+[VAL_TIMING] timestep=500,000 rollout_start
+[VAL_TIMING] timestep=500,000 rollout_done seconds=35.354
+[VAL_TIMING] timestep=500,000 metric_compute_start
+[VAL_TIMING] timestep=500,000 metric_compute_done seconds=0.000
+[VAL_TIMING] timestep=500,000 best_checkpoint_check_start eligible=NO
+[VAL_TIMING] timestep=500,000 best_checkpoint_skipped reason=warmup_not_reached min_best_checkpoint_timestep=2,000,000
+[VAL_TIMING] timestep=500,000 best_checkpoint_check_done seconds=0.000
+[TIMER] TensorBoard validation scalars at 500,000 took 0.000s
+[VAL] Finished at timestep 500,000: score=14.682 | TIR70-180=43.3% | TBR<70=0.0% | TBR<54=0.0% | TAR>250=29.2% | failures=7/50 episodes (14.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 43, 'glucose_above_450': 7}
+[VAL] Not eligible for best-checkpoint selection until 2,000,000 steps.
+[VAL_TIMING] timestep=500,000 validation_total_done seconds=35.362
+[PROGRESS] Completed 600,000 timesteps | elapsed 00:09:07 | speed 1096 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 700,000 timesteps | elapsed 00:10:28 | speed 1113 steps/s | n_envs=8 | n_steps=3072
+[CKPT] Saved latest checkpoint at 750,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 750,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/checkpoint_step_000750000.zip
+[TIMER] checkpoint at 750,000 took 0.093s
+[VAL_CONFIG] timestep=750,000 n_eval_episodes=50 validation_split=validation total_pairs=2500 using_full_validation=NO
+[VAL_TIMING] timestep=750,000 validation_start episodes=50
+[VAL] Started validation at 750,000 steps on 50 episodes.
+[VAL_TIMING] timestep=750,000 rollout_start
+[VAL_TIMING] timestep=750,000 rollout_done seconds=35.635
+[VAL_TIMING] timestep=750,000 metric_compute_start
+[VAL_TIMING] timestep=750,000 metric_compute_done seconds=0.000
+[VAL_TIMING] timestep=750,000 best_checkpoint_check_start eligible=NO
+[VAL_TIMING] timestep=750,000 best_checkpoint_skipped reason=warmup_not_reached min_best_checkpoint_timestep=2,000,000
+[VAL_TIMING] timestep=750,000 best_checkpoint_check_done seconds=0.000
+[TIMER] TensorBoard validation scalars at 750,000 took 0.000s
+[VAL] Finished at timestep 750,000: score=30.931 | TIR70-180=52.6% | TBR<70=0.0% | TBR<54=0.0% | TAR>250=19.3% | failures=6/50 episodes (12.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 44, 'glucose_above_450': 6}
+[VAL] Not eligible for best-checkpoint selection until 2,000,000 steps.
+[VAL_TIMING] timestep=750,000 validation_total_done seconds=35.643
+[PROGRESS] Completed 800,000 timesteps | elapsed 00:12:26 | speed 1072 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 900,000 timesteps | elapsed 00:13:47 | speed 1087 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 1,000,000 timesteps | elapsed 00:15:08 | speed 1101 steps/s | n_envs=8 | n_steps=3072
+[CKPT] Saved latest checkpoint at 1,000,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 1,000,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/checkpoint_step_001000000.zip
+[TIMER] checkpoint at 1,000,000 took 0.101s
+[VAL_CONFIG] timestep=1,000,000 n_eval_episodes=50 validation_split=validation total_pairs=2500 using_full_validation=NO
+[VAL_TIMING] timestep=1,000,000 validation_start episodes=50
+[VAL] Started validation at 1,000,000 steps on 50 episodes.
+[VAL_TIMING] timestep=1,000,000 rollout_start
+[VAL_TIMING] timestep=1,000,000 rollout_done seconds=36.284
+[VAL_TIMING] timestep=1,000,000 metric_compute_start
+[VAL_TIMING] timestep=1,000,000 metric_compute_done seconds=0.000
+[VAL_TIMING] timestep=1,000,000 best_checkpoint_check_start eligible=NO
+[VAL_TIMING] timestep=1,000,000 best_checkpoint_skipped reason=warmup_not_reached min_best_checkpoint_timestep=2,000,000
+[VAL_TIMING] timestep=1,000,000 best_checkpoint_check_done seconds=0.000
+[TIMER] TensorBoard validation scalars at 1,000,000 took 0.000s
+[VAL] Finished at timestep 1,000,000: score=55.444 | TIR70-180=61.6% | TBR<70=0.0% | TBR<54=0.0% | TAR>250=12.2% | failures=0/50 episodes (0.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 50}
+[VAL] Not eligible for best-checkpoint selection until 2,000,000 steps.
+[VAL_TIMING] timestep=1,000,000 validation_total_done seconds=36.293
+[PROGRESS] Completed 1,100,000 timesteps | elapsed 00:17:05 | speed 1073 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 1,200,000 timesteps | elapsed 00:18:25 | speed 1086 steps/s | n_envs=8 | n_steps=3072
+[CKPT] Saved latest checkpoint at 1,250,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 1,250,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/checkpoint_step_001250000.zip
+[TIMER] checkpoint at 1,250,000 took 0.097s
+[VAL_CONFIG] timestep=1,250,000 n_eval_episodes=50 validation_split=validation total_pairs=2500 using_full_validation=NO
+[VAL_TIMING] timestep=1,250,000 validation_start episodes=50
+[VAL] Started validation at 1,250,000 steps on 50 episodes.
+[VAL_TIMING] timestep=1,250,000 rollout_start
+[VAL_TIMING] timestep=1,250,000 rollout_done seconds=35.184
+[VAL_TIMING] timestep=1,250,000 metric_compute_start
+[VAL_TIMING] timestep=1,250,000 metric_compute_done seconds=0.000
+[VAL_TIMING] timestep=1,250,000 best_checkpoint_check_start eligible=NO
+[VAL_TIMING] timestep=1,250,000 best_checkpoint_skipped reason=warmup_not_reached min_best_checkpoint_timestep=2,000,000
+[VAL_TIMING] timestep=1,250,000 best_checkpoint_check_done seconds=0.000
+[TIMER] TensorBoard validation scalars at 1,250,000 took 0.000s
+[VAL] Finished at timestep 1,250,000: score=59.236 | TIR70-180=64.5% | TBR<70=0.0% | TBR<54=0.0% | TAR>250=10.6% | failures=0/50 episodes (0.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 50}
+[VAL] Not eligible for best-checkpoint selection until 2,000,000 steps.
+[VAL_TIMING] timestep=1,250,000 validation_total_done seconds=35.193
+[PROGRESS] Completed 1,300,000 timesteps | elapsed 00:20:20 | speed 1065 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 1,400,000 timesteps | elapsed 00:21:40 | speed 1076 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 1,500,000 timesteps | elapsed 00:23:01 | speed 1086 steps/s | n_envs=8 | n_steps=3072
+[CKPT] Saved latest checkpoint at 1,500,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 1,500,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/checkpoint_step_001500000.zip
+[TIMER] checkpoint at 1,500,000 took 0.102s
+[VAL_CONFIG] timestep=1,500,000 n_eval_episodes=50 validation_split=validation total_pairs=2500 using_full_validation=NO
+[VAL_TIMING] timestep=1,500,000 validation_start episodes=50
+[VAL] Started validation at 1,500,000 steps on 50 episodes.
+[VAL_TIMING] timestep=1,500,000 rollout_start
+[VAL_TIMING] timestep=1,500,000 rollout_done seconds=34.712
+[VAL_TIMING] timestep=1,500,000 metric_compute_start
+[VAL_TIMING] timestep=1,500,000 metric_compute_done seconds=0.000
+[VAL_TIMING] timestep=1,500,000 best_checkpoint_check_start eligible=NO
+[VAL_TIMING] timestep=1,500,000 best_checkpoint_skipped reason=warmup_not_reached min_best_checkpoint_timestep=2,000,000
+[VAL_TIMING] timestep=1,500,000 best_checkpoint_check_done seconds=0.000
+[TIMER] TensorBoard validation scalars at 1,500,000 took 0.000s
+[VAL] Finished at timestep 1,500,000: score=73.205 | TIR70-180=76.5% | TBR<70=0.3% | TBR<54=0.0% | TAR>250=5.5% | failures=0/50 episodes (0.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 50}
+[VAL] Not eligible for best-checkpoint selection until 2,000,000 steps.
+[VAL_TIMING] timestep=1,500,000 validation_total_done seconds=34.721
+[PROGRESS] Completed 1,600,000 timesteps | elapsed 00:24:54 | speed 1070 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 1,700,000 timesteps | elapsed 00:26:13 | speed 1080 steps/s | n_envs=8 | n_steps=3072
+[CKPT] Saved latest checkpoint at 1,750,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 1,750,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/checkpoint_step_001750000.zip
+[TIMER] checkpoint at 1,750,000 took 0.100s
+[VAL_CONFIG] timestep=1,750,000 n_eval_episodes=50 validation_split=validation total_pairs=2500 using_full_validation=NO
+[VAL_TIMING] timestep=1,750,000 validation_start episodes=50
+[VAL] Started validation at 1,750,000 steps on 50 episodes.
+[VAL_TIMING] timestep=1,750,000 rollout_start
+[VAL_TIMING] timestep=1,750,000 rollout_done seconds=33.699
+[VAL_TIMING] timestep=1,750,000 metric_compute_start
+[VAL_TIMING] timestep=1,750,000 metric_compute_done seconds=0.000
+[VAL_TIMING] timestep=1,750,000 best_checkpoint_check_start eligible=NO
+[VAL_TIMING] timestep=1,750,000 best_checkpoint_skipped reason=warmup_not_reached min_best_checkpoint_timestep=2,000,000
+[VAL_TIMING] timestep=1,750,000 best_checkpoint_check_done seconds=0.000
+[TIMER] TensorBoard validation scalars at 1,750,000 took 0.000s
+[VAL] Finished at timestep 1,750,000: score=67.104 | TIR70-180=71.4% | TBR<70=0.3% | TBR<54=0.0% | TAR>250=7.4% | failures=0/50 episodes (0.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 50}
+[VAL] Not eligible for best-checkpoint selection until 2,000,000 steps.
+[VAL_TIMING] timestep=1,750,000 validation_total_done seconds=33.707
+[PROGRESS] Completed 1,800,000 timesteps | elapsed 00:28:05 | speed 1068 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 1,900,000 timesteps | elapsed 00:29:23 | speed 1078 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 2,000,000 timesteps | elapsed 00:30:40 | speed 1086 steps/s | n_envs=8 | n_steps=3072
+[CKPT] Saved latest checkpoint at 2,000,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 2,000,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/checkpoint_step_002000000.zip
+[TIMER] checkpoint at 2,000,000 took 0.100s
+[VAL_CONFIG] timestep=2,000,000 n_eval_episodes=50 validation_split=validation total_pairs=2500 using_full_validation=NO
+[VAL_TIMING] timestep=2,000,000 validation_start episodes=50
+[VAL] Started validation at 2,000,000 steps on 50 episodes.
+[VAL_TIMING] timestep=2,000,000 rollout_start
+[VAL_TIMING] timestep=2,000,000 rollout_done seconds=33.265
+[VAL_TIMING] timestep=2,000,000 metric_compute_start
+[VAL_TIMING] timestep=2,000,000 metric_compute_done seconds=0.000
+[VAL_TIMING] timestep=2,000,000 best_checkpoint_check_start eligible=YES
+[VAL_TIMING] timestep=2,000,000 best_checkpoint_save_start path=/content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/best_validation_model.zip
+[VAL_TIMING] timestep=2,000,000 best_checkpoint_save_done seconds=0.045
+[VAL_TIMING] timestep=2,000,000 best_metadata_save_start path=/content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/best_validation_metadata.json
+[VAL_TIMING] timestep=2,000,000 best_metadata_save_done seconds=0.000
+[VAL_TIMING] timestep=2,000,000 best_checkpoint_check_done seconds=0.046
+[TIMER] TensorBoard validation scalars at 2,000,000 took 0.000s
+[VAL] Finished at timestep 2,000,000: score=62.365 | TIR70-180=67.0% | TBR<70=0.2% | TBR<54=0.0% | TAR>250=8.3% | failures=0/50 episodes (0.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 50}
+[BEST] New eligible best validation model saved: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/best_validation_model.zip
+[VAL_TIMING] timestep=2,000,000 validation_total_done seconds=33.319
+[PROGRESS] Completed 2,100,000 timesteps | elapsed 00:32:32 | speed 1076 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 2,200,000 timesteps | elapsed 00:33:49 | speed 1084 steps/s | n_envs=8 | n_steps=3072
+[CKPT] Saved latest checkpoint at 2,250,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 2,250,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/checkpoint_step_002250000.zip
+[TIMER] checkpoint at 2,250,000 took 0.101s
+[VAL_CONFIG] timestep=2,250,000 n_eval_episodes=50 validation_split=validation total_pairs=2500 using_full_validation=NO
+[VAL_TIMING] timestep=2,250,000 validation_start episodes=50
+[VAL] Started validation at 2,250,000 steps on 50 episodes.
+[VAL_TIMING] timestep=2,250,000 rollout_start
+[VAL_TIMING] timestep=2,250,000 rollout_done seconds=32.854
+[VAL_TIMING] timestep=2,250,000 metric_compute_start
+[VAL_TIMING] timestep=2,250,000 metric_compute_done seconds=0.000
+[VAL_TIMING] timestep=2,250,000 best_checkpoint_check_start eligible=YES
+[VAL_TIMING] timestep=2,250,000 best_checkpoint_save_start path=/content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/best_validation_model.zip
+[VAL_TIMING] timestep=2,250,000 best_checkpoint_save_done seconds=0.053
+[VAL_TIMING] timestep=2,250,000 best_metadata_save_start path=/content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/best_validation_metadata.json
+[VAL_TIMING] timestep=2,250,000 best_metadata_save_done seconds=0.000
+[VAL_TIMING] timestep=2,250,000 best_checkpoint_check_done seconds=0.054
+[TIMER] TensorBoard validation scalars at 2,250,000 took 0.000s
+[VAL] Finished at timestep 2,250,000: score=65.094 | TIR70-180=70.1% | TBR<70=0.2% | TBR<54=0.0% | TAR>250=9.0% | failures=0/50 episodes (0.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 50}
+[BEST] New eligible best validation model saved: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/best_validation_model.zip
+[VAL_TIMING] timestep=2,250,000 validation_total_done seconds=32.916
+[PROGRESS] Completed 2,300,000 timesteps | elapsed 00:35:41 | speed 1074 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 2,400,000 timesteps | elapsed 00:37:00 | speed 1081 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 2,500,000 timesteps | elapsed 00:38:18 | speed 1088 steps/s | n_envs=8 | n_steps=3072
+[CKPT] Saved latest checkpoint at 2,500,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 2,500,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/checkpoint_step_002500000.zip
+[TIMER] checkpoint at 2,500,000 took 0.100s
+[VAL_CONFIG] timestep=2,500,000 n_eval_episodes=50 validation_split=validation total_pairs=2500 using_full_validation=NO
+[VAL_TIMING] timestep=2,500,000 validation_start episodes=50
+[VAL] Started validation at 2,500,000 steps on 50 episodes.
+[VAL_TIMING] timestep=2,500,000 rollout_start
+[VAL_TIMING] timestep=2,500,000 rollout_done seconds=33.263
+[VAL_TIMING] timestep=2,500,000 metric_compute_start
+[VAL_TIMING] timestep=2,500,000 metric_compute_done seconds=0.000
+[VAL_TIMING] timestep=2,500,000 best_checkpoint_check_start eligible=YES
+[VAL_TIMING] timestep=2,500,000 best_checkpoint_save_start path=/content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/best_validation_model.zip
+[VAL_TIMING] timestep=2,500,000 best_checkpoint_save_done seconds=0.051
+[VAL_TIMING] timestep=2,500,000 best_metadata_save_start path=/content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/best_validation_metadata.json
+[VAL_TIMING] timestep=2,500,000 best_metadata_save_done seconds=0.000
+[VAL_TIMING] timestep=2,500,000 best_checkpoint_check_done seconds=0.052
+[TIMER] TensorBoard validation scalars at 2,500,000 took 0.000s
+[VAL] Finished at timestep 2,500,000: score=68.587 | TIR70-180=72.6% | TBR<70=0.2% | TBR<54=0.0% | TAR>250=7.3% | failures=0/50 episodes (0.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 50}
+[BEST] New eligible best validation model saved: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/best_validation_model.zip
+[VAL_TIMING] timestep=2,500,000 validation_total_done seconds=33.323
+[PROGRESS] Completed 2,600,000 timesteps | elapsed 00:40:08 | speed 1079 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 2,700,000 timesteps | elapsed 00:41:25 | speed 1086 steps/s | n_envs=8 | n_steps=3072
+[CKPT] Saved latest checkpoint at 2,750,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 2,750,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/checkpoint_step_002750000.zip
+[TIMER] checkpoint at 2,750,000 took 0.099s
+[VAL_CONFIG] timestep=2,750,000 n_eval_episodes=50 validation_split=validation total_pairs=2500 using_full_validation=NO
+[VAL_TIMING] timestep=2,750,000 validation_start episodes=50
+[VAL] Started validation at 2,750,000 steps on 50 episodes.
+[VAL_TIMING] timestep=2,750,000 rollout_start
+[VAL_TIMING] timestep=2,750,000 rollout_done seconds=32.713
+[VAL_TIMING] timestep=2,750,000 metric_compute_start
+[VAL_TIMING] timestep=2,750,000 metric_compute_done seconds=0.000
+[VAL_TIMING] timestep=2,750,000 best_checkpoint_check_start eligible=YES
+[VAL_TIMING] timestep=2,750,000 best_checkpoint_save_start path=/content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/best_validation_model.zip
+[VAL_TIMING] timestep=2,750,000 best_checkpoint_save_done seconds=0.053
+[VAL_TIMING] timestep=2,750,000 best_metadata_save_start path=/content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/best_validation_metadata.json
+[VAL_TIMING] timestep=2,750,000 best_metadata_save_done seconds=0.000
+[VAL_TIMING] timestep=2,750,000 best_checkpoint_check_done seconds=0.054
+[TIMER] TensorBoard validation scalars at 2,750,000 took 0.000s
+[VAL] Finished at timestep 2,750,000: score=72.458 | TIR70-180=76.6% | TBR<70=0.8% | TBR<54=0.0% | TAR>250=5.1% | failures=0/50 episodes (0.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 50}
+[BEST] New eligible best validation model saved: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/best_validation_model.zip
+[VAL_TIMING] timestep=2,750,000 validation_total_done seconds=32.776
+[PROGRESS] Completed 2,800,000 timesteps | elapsed 00:43:16 | speed 1079 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 2,900,000 timesteps | elapsed 00:44:34 | speed 1085 steps/s | n_envs=8 | n_steps=3072
+[PROGRESS] Completed 3,000,000 timesteps | elapsed 00:45:50 | speed 1091 steps/s | n_envs=8 | n_steps=3072
+[CKPT] Saved latest checkpoint at 3,000,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/latest_model.zip
+[CKPT] Saved numbered checkpoint at 3,000,000 steps: /content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/checkpoint_step_003000000.zip
+[TIMER] checkpoint at 3,000,000 took 0.100s
+[VAL_CONFIG] timestep=3,000,000 n_eval_episodes=50 validation_split=validation total_pairs=2500 using_full_validation=NO
+[VAL_TIMING] timestep=3,000,000 validation_start episodes=50
+[VAL] Started validation at 3,000,000 steps on 50 episodes.
+[VAL_TIMING] timestep=3,000,000 rollout_start
+[VAL_TIMING] timestep=3,000,000 rollout_done seconds=32.580
+[VAL_TIMING] timestep=3,000,000 metric_compute_start
+[VAL_TIMING] timestep=3,000,000 metric_compute_done seconds=0.000
+[VAL_TIMING] timestep=3,000,000 best_checkpoint_check_start eligible=YES
+[VAL_TIMING] timestep=3,000,000 best_checkpoint_skipped reason=score_not_improved current=69.260417 best=72.458333
+[VAL_TIMING] timestep=3,000,000 best_checkpoint_check_done seconds=0.000
+[TIMER] TensorBoard validation scalars at 3,000,000 took 0.000s
+[VAL] Finished at timestep 3,000,000: score=69.260 | TIR70-180=73.6% | TBR<70=0.7% | TBR<54=0.0% | TAR>250=5.6% | failures=0/50 episodes (0.0%)
+[VAL] episode_end_summary counts: {'time_limit_truncation': 50}
+[VAL] No new best model. Current score=69.260, best eligible score=72.458.
+[VAL_TIMING] timestep=3,000,000 validation_total_done seconds=32.589
+[TRAIN] Finished: 3,022,848 steps in 00:46:40.
