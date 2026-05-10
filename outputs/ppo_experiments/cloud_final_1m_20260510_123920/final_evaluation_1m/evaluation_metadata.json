@@ -1,0 +1,35 @@
+{
+  "model_path": "/content/IDeA/outputs/ppo_experiments/cloud_final_1m_20260510_123920/checkpoints/final_model.zip",
+  "model_source": "final",
+  "validation_checkpoint_timestep": 1000000,
+  "best_validation_score": 57.53472222222223,
+  "test_split_path": "/content/IDeA/data/generated/test_patient_day_pairs.json",
+  "n_test_episodes": 100,
+  "deterministic_policy": true,
+  "evaluation_seed": 42,
+  "frame_stack_length": 48,
+  "base_obs_dim": 14,
+  "stacked_obs_dim": 672,
+  "action_bounds": {
+    "basal_multiplier_low": 0.0,
+    "basal_multiplier_high": 1.5,
+    "micro_bolus_low": 0.0,
+    "micro_bolus_high": 0.20000000298023224
+  },
+  "safety_shield_enabled": true,
+  "output_dir": "/content/IDeA/outputs/ppo_experiments/cloud_final_1m_20260510_123920/final_evaluation_1m",
+  "generated_at_utc": "2026-05-10T12:55:59.175728+00:00",
+  "git_commit_hash": "e384f8c61673c675c053925066392953e5ecd513",
+  "extra": {
+    "experiment_dir": "/content/IDeA/outputs/ppo_experiments/cloud_final_1m_20260510_123920",
+    "post_training_test_eval": true,
+    "run_mode": "cloud_final_1m",
+    "script": "train_ppo_cloud_1m.py",
+    "elapsed_seconds": 90.92488527297974,
+    "elapsed_hhmmss": "00:01:30",
+    "test_eval_checkpoint_type": "final",
+    "test_eval_checkpoint_path": "/content/IDeA/outputs/ppo_experiments/cloud_final_1m_20260510_123920/checkpoints/final_model.zip",
+    "last_validation_score_from_history": 57.53472222222223,
+    "best_validation_metadata_score": null
+  }
+}
