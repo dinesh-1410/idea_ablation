@@ -981,6 +981,107 @@ def _pdf_fmt_float(val: Any, decimals: int = 2, *, nan: str = "n/a") -> str:
     return f"{v:.{decimals}f}"
 
 
+def _document_usable_content_size_pt(doc: Any, pagesize_tuple: Tuple[float, float]) -> Tuple[float, float]:
+    """Return (width_pt, height_pt) for the Platypus frame (usable area)."""
+    pw, ph = pagesize_tuple
+    lm = float(getattr(doc, "leftMargin", 72.0))
+    rm = float(getattr(doc, "rightMargin", 72.0))
+    tm = float(getattr(doc, "topMargin", 72.0))
+    bm = float(getattr(doc, "bottomMargin", 72.0))
+    return float(pw - lm - rm), float(ph - tm - bm)
+
+
+def _image_pixel_dimensions(path: Union[str, Path]) -> Optional[Tuple[int, int]]:
+    """Read PNG/other raster size; return ``None`` if unavailable."""
+    p = Path(path)
+    if not p.is_file():
+        return None
+    try:
+        from PIL import Image as PILImage  # type: ignore[import-untyped]
+
+        with PILImage.open(p) as im:
+            w, h = im.size
+            if int(w) <= 0 or int(h) <= 0:
+                return None
+            return int(w), int(h)
+    except Exception:
+        return None
+
+
+def _fit_image_draw_size_pt(
+    pix_w: int,
+    pix_h: int,
+    max_w_pt: float,
+    max_h_pt: float,
+) -> Tuple[float, float]:
+    """Scale (preserving aspect) so both dimensions fit within max (points)."""
+    if pix_w <= 0 or pix_h <= 0:
+        return float(max_w_pt), float(max_h_pt)
+    ar = float(pix_h) / float(pix_w)
+    disp_w = float(max_w_pt)
+    disp_h = disp_w * ar
+    if disp_h > float(max_h_pt):
+        disp_h = float(max_h_pt)
+        disp_w = disp_h / ar
+    return float(disp_w), float(disp_h)
+
+
+def _append_scaled_plot_to_pdf_story(
+    *,
+    story: List[Any],
+    plot_key: str,
+    image_path: Path,
+    max_w_pt: float,
+    max_h_pt: float,
+    styles: Any,
+    Image: Any,
+    Paragraph: Any,
+    Spacer: Any,
+) -> None:
+    """Append a ReportLab ``Image`` scaled to the frame, or a warning paragraph."""
+    pth = Path(image_path)
+    esc_path = str(pth).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    pixels = _image_pixel_dimensions(pth)
+    if pixels is None:
+        story.append(
+            Paragraph(
+                "[WARNING] Plot could not be inserted into PDF because the image "
+                f"could not be read or has invalid dimensions. Image saved separately at: "
+                f"<i>{esc_path}</i>",
+                styles["Normal"],
+            )
+        )
+        story.append(Spacer(1, 8))
+        return
+    pw, ph = pixels
+    disp_w, disp_h = _fit_image_draw_size_pt(pw, ph, max_w_pt, max_h_pt)
+    try:
+        img = Image(str(pth), width=disp_w, height=disp_h)
+        setattr(img, "hAlign", "CENTER")
+        story.append(img)
+        story.append(Spacer(1, 12))
+    except Exception as exc:  # pragma: no cover - defensive
+        logger.warning(
+            "final_report.generate_pdf_report: skipping plot %r at %s: %s",
+            plot_key,
+            pth,
+            exc,
+            exc_info=True,
+        )
+        safe_exc = (
+            str(exc).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        )
+        story.append(
+            Paragraph(
+                "[WARNING] Plot could not be inserted into PDF "
+                "(layout or decoder error). "
+                f"Image saved separately at: <i>{esc_path}</i><br/><i>{safe_exc}</i>",
+                styles["Normal"],
+            )
+        )
+        story.append(Spacer(1, 12))
+
+
 def generate_pdf_report(
     *,
     metadata: Mapping[str, Any],
@@ -999,7 +1100,6 @@ def generate_pdf_report(
     from reportlab.lib.styles import getSampleStyleSheet  # type: ignore[import-untyped]
     from reportlab.lib.units import inch  # type: ignore[import-untyped]
     from reportlab.platypus import (  # type: ignore[import-untyped]
-        Image,
         PageBreak,
         Paragraph,
         SimpleDocTemplate,
@@ -1017,6 +1117,10 @@ def generate_pdf_report(
         pagesize=letter,
         title="Final test-set evaluation report",
     )
+    _pagesize = getattr(doc, "pagesize", letter)
+    _frame_w_pt, _frame_h_pt = _document_usable_content_size_pt(doc, _pagesize)
+    max_plot_w_pt = float(_frame_w_pt)
+    max_plot_h_pt = float(_frame_h_pt) * 0.45
 
     def add_section(title: str, body_builder: Any) -> None:
         try:
@@ -1255,22 +1359,27 @@ def generate_pdf_report(
         story.append(PageBreak())
 
     def body_plots() -> None:
+        from reportlab.platypus import Image as RLImage  # type: ignore[import-untyped]
+
         story.append(Paragraph("Figures", styles["Heading1"]))
-        width = 6.0 * inch
         if plot_result and plot_result.saved:
-            for key, pth in sorted(plot_result.saved.items()):
-                try:
-                    img = Image(str(pth), width=width, height=None)
-                    story.append(Paragraph(f"<b>{key}</b>", styles["Heading2"]))
-                    story.append(img)
-                    story.append(Spacer(1, 12))
-                except Exception as exc:
-                    story.append(
-                        Paragraph(
-                            f"Plot <b>{key}</b> missing or skipped: {exc}",
-                            styles["Normal"],
-                        )
-                    )
+            sorted_items = sorted(plot_result.saved.items())
+            for plot_idx, (key, pth_raw) in enumerate(sorted_items):
+                if plot_idx > 0:
+                    story.append(PageBreak())
+                pth = Path(pth_raw)
+                story.append(Paragraph(f"<b>{key}</b>", styles["Heading2"]))
+                _append_scaled_plot_to_pdf_story(
+                    story=story,
+                    plot_key=key,
+                    image_path=pth,
+                    max_w_pt=max_plot_w_pt,
+                    max_h_pt=max_plot_h_pt,
+                    styles=styles,
+                    Image=RLImage,
+                    Paragraph=Paragraph,
+                    Spacer=Spacer,
+                )
         if plot_result and plot_result.skipped:
             for key, reason in sorted(plot_result.skipped.items()):
                 story.append(

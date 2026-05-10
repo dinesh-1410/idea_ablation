@@ -807,6 +807,8 @@ def build_run_summary(
     test_eval_checkpoint_path: Optional[str] = None,
     last_validation_score: Optional[float] = None,
     last_validation_timestep: Optional[int] = None,
+    pdf_report_saved_path: Optional[str] = None,
+    report_generation_error: Optional[str] = None,
 ) -> Dict[str, Any]:
     avg_speed = (
         float(completed_total) / float(elapsed_seconds)
@@ -916,6 +918,8 @@ def build_run_summary(
         "test_eval_checkpoint_path": test_eval_checkpoint_path,
         "test_evaluation_checkpoint_path": test_eval_checkpoint_path,
         "pdf_report_generation": str(pdf_status),
+        "pdf_report_path": pdf_report_saved_path,
+        "report_generation_error": report_generation_error,
         "failed": bool(failed),
         "failure_message": failure_message,
         "failure_at_timestep": failure_at_step,
@@ -1027,9 +1031,12 @@ def run_post_training_test_evaluation(
         "checkpoint_type": None,
         "checkpoint_path": None,
         "pdf_report_status": None,
+        "evaluation_status": None,
+        "pdf_report_error": None,
     }
     if not run_test_eval:
         out["pdf_report_status"] = "SKIPPED"
+        out["evaluation_status"] = "SKIPPED"
         return out
 
     allow_fb = bool(spec.test_eval_allow_fallback_to_final) and not bool(
@@ -1217,23 +1224,40 @@ def run_post_training_test_evaluation(
             "pairs_json": str(out_paths.pairs_json),
             "plots_dir": str(out_paths.plots_dir),
         }
-        pdf_path = generate_pdf_report(
-            metadata=meta,
-            aggregate_payload=aggregate_payload,
-            per_episode_rows=all_ep,
-            plot_result=plot_result,
-            pairing_summary=pairing_summary,
-            output_path=out_paths.pdf_report,
-            artefact_paths=artefact_paths,
-        )
-        out["status"] = "COMPLETE"
-        out["pdf_path"] = pdf_path
+
         out["output_dir"] = eval_root
-        out["pdf_report_status"] = "PASS" if pdf_path else "FAILED"
+        out["evaluation_status"] = "PASS"
+        out["status"] = "COMPLETE"
+
+        try:
+            pdf_path = generate_pdf_report(
+                metadata=meta,
+                aggregate_payload=aggregate_payload,
+                per_episode_rows=all_ep,
+                plot_result=plot_result,
+                pairing_summary=pairing_summary,
+                output_path=out_paths.pdf_report,
+                artefact_paths=artefact_paths,
+            )
+            out["pdf_path"] = pdf_path
+            out["pdf_report_status"] = "PASS" if pdf_path else "FAILED"
+            if not pdf_path:
+                out["pdf_report_error"] = "generate_pdf_report returned falsy path"
+        except Exception as pdf_exc:
+            out["pdf_path"] = None
+            out["pdf_report_status"] = "FAILED"
+            out["pdf_report_error"] = f"{type(pdf_exc).__name__}: {pdf_exc}"
+            logger.exception(
+                "cloud_final_runner: PDF generation failed after successful test evaluation"
+            )
+
     except Exception as exc:
         out["status"] = "FAILED"
-        out["pdf_report_status"] = "FAILED"
+        out["evaluation_status"] = "FAILED"
+        out["pdf_report_status"] = "SKIPPED"
+        out["pdf_path"] = None
         out["error"] = str(exc)
+        out["pdf_report_error"] = None
         logger.warning(
             "cloud_final_runner.run_post_training_test_evaluation failed: %s",
             exc,
@@ -1721,17 +1745,14 @@ def run_cloud_final_training(
                 device_override=getattr(args, "device", None),
             )
             te_result_holder = dict(te_result)
-            test_eval_status_out = str(te_result.get("status") or "UNKNOWN")
-            if test_eval_status_out == "COMPLETE":
-                test_eval_status_out = "PASS"
+            test_eval_status_out = str(
+                te_result_holder.get("evaluation_status") or "UNKNOWN"
+            )
+            pdf_status_out = str(
+                te_result_holder.get("pdf_report_status") or "UNKNOWN"
+            )
+            if te_result_holder.get("evaluation_status") == "PASS":
                 diagnostics.set_phase(PHASE_PDF_REPORT_GENERATION)
-                pdf_status_out = (
-                    "PASS" if te_result.get("pdf_path") else "FAILED"
-                )
-            elif test_eval_status_out == "SKIPPED":
-                pdf_status_out = "SKIPPED"
-            else:
-                pdf_status_out = "FAILED"
         except Exception as exc:
             test_eval_status_out = "FAILED"
             pdf_status_out = "FAILED"
@@ -1788,6 +1809,12 @@ def run_cloud_final_training(
         ),
         last_validation_score=last_validation_score,
         last_validation_timestep=last_validation_timestep,
+        pdf_report_saved_path=(
+            str(te_result_holder["pdf_path"])
+            if te_result_holder.get("pdf_path")
+            else None
+        ),
+        report_generation_error=te_result_holder.get("pdf_report_error"),
     )
     save_run_summary(run_summary, paths.experiment_root)
 
@@ -1805,6 +1832,13 @@ def run_cloud_final_training(
         pdf_rpt_disp = str(
             te_result_holder.get("pdf_report_status") or pdf_status_out
         )
+        pdf_path_disp = (
+            str(te_result_holder["pdf_path"])
+            if te_result_holder.get("pdf_path")
+            else "n/a"
+        )
+        rpt_err_disp = te_result_holder.get("pdf_report_error")
+        rpt_err_disp = str(rpt_err_disp) if rpt_err_disp else "n/a"
         extra_summary = [
             "Run completion summary:",
             f"  Training completed: {'YES' if training_status_out == 'COMPLETE' else 'NO'}",
@@ -1815,6 +1849,8 @@ def run_cloud_final_training(
             f"  Test evaluation checkpoint path: {te_path_disp}",
             f"  Final test evaluation: {test_eval_status_out}",
             f"  PDF/report generation: {pdf_rpt_disp}",
+            f"  PDF report path: {pdf_path_disp}",
+            f"  Report generation error: {rpt_err_disp}",
         ]
         print(
             format_run_complete_banner(
