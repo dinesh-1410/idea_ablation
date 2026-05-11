@@ -1,9 +1,10 @@
-"""Cloud PPO ~1.5M timesteps: efficient plateau-region run without best-checkpoint selection.
+"""Step 14: cloud-final ~1.5M PPO training run (no best-checkpoint selection).
 
 Run as::
 
-    python scripts/run_cloud_ppo_1_5m_no_best_update.py
-    python -m scripts.run_cloud_ppo_1_5m_no_best_update --resume-latest
+    python scripts/train_ppo_cloud_1_5m.py
+    python -m scripts.train_ppo_cloud_1_5m --resume-latest
+    python -m scripts.train_ppo_cloud_1_5m --n-envs 8
 
 This mirrors :mod:`scripts.train_ppo_cloud_3m` (same env, shield, reward,
 vectorization, PPO hyperparameters, TensorBoard/CSV validation logging,
@@ -37,7 +38,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from src.rl.cloud_final_runner import (  # noqa: E402
+from src.rl.cloud_final_runner import (  # noqa: E402  (import after sys.path mutation)
     CloudFinalRunSpec,
     main_cloud_script,
 )
@@ -68,7 +69,7 @@ CLOUD_FINAL_1_5M_VALIDATION_MILESTONES: tuple[int, ...] = (
 )
 
 CLOUD_FINAL_1_5M_SPEC: CloudFinalRunSpec = CloudFinalRunSpec(
-    script_name="run_cloud_ppo_1_5m_no_best_update.py",
+    script_name="train_ppo_cloud_1_5m.py",
     run_mode="cloud_final_1_5m",
     requested_total_timesteps=CLOUD_FINAL_1_5M_TARGET_TIMESTEPS,
     best_checkpoint_updates_enabled=False,

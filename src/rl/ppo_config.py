@@ -164,9 +164,9 @@ def resolve_effective_total_timesteps(
 ) -> int:
     """Cloud-final alias for :func:`ceil_timesteps_to_rollout_multiple`.
 
-    The Step-14 cloud final scripts (``train_ppo_cloud_1m.py`` and
-    ``train_ppo_cloud_3m.py``) use this name to make the rollout-rounding
-    intent obvious in the runner code.
+    The Step-14 cloud final scripts (``train_ppo_cloud_1m.py``,
+    ``train_ppo_cloud_1_5m.py``, and ``train_ppo_cloud_3m.py``) use this name
+    to make the rollout-rounding intent obvious in the runner code.
 
     Examples
     --------

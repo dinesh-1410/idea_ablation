@@ -106,7 +106,7 @@ def script_3m() -> ModuleType:
 
 @pytest.fixture(scope="module")
 def script_1_5m() -> ModuleType:
-    return _load_script_module("run_cloud_ppo_1_5m_no_best_update")
+    return _load_script_module("train_ppo_cloud_1_5m")
 
 
 # -----------------------------------------------------------------------------

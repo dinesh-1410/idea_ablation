@@ -1,17 +1,12 @@
 """Step 14: shared runner for the final cloud PPO training scripts.
 
-The Step-14 cloud-final scripts (:mod:`scripts.train_ppo_cloud_1m` and
-:mod:`scripts.train_ppo_cloud_3m`) both drive a long ``SubprocVecEnv``
-PPO run on cloud-style hardware. They differ only in:
-
-- ``run_mode`` (``cloud_final_1m`` vs ``cloud_final_3m``);
-- requested total timesteps (``1_000_000`` vs ``3_000_000``);
-- ``best_validation_model.zip`` warm-up policy:
-
-  * 1M: does **not** update ``best_validation_model.zip`` (validation runs for
-    metrics only); 3M: eligible after ``min_best_checkpoint_timestep = 2_000_000``;
-
-- numerical NaN/Inf emergency-stop callback (off for 1M, on for 3M).
+The Step-14 cloud-final scripts (:mod:`scripts.train_ppo_cloud_1m`,
+:mod:`scripts.train_ppo_cloud_1_5m`, and :mod:`scripts.train_ppo_cloud_3m`)
+each drive a long ``SubprocVecEnv`` PPO run on cloud-style hardware via
+:class:`CloudFinalRunSpec`. They differ in ``run_mode``, timestep targets,
+``best_validation_model.zip`` policy (including milestone checkpoints on the
+1.5M run), emergency-stop defaults, and related flags; see each script's
+module docstring for the exact behavior.
 
 This module is *not* part of pytest -- it spawns SubprocVecEnv worker
 processes and runs PPO ``learn`` for hours.
@@ -232,7 +227,7 @@ class CloudFinalRunSpec:
 
 
 def build_cli_parser(spec: CloudFinalRunSpec) -> argparse.ArgumentParser:
-    """Argparse parser shared by the two Step-14 cloud-final scripts."""
+    """Argparse parser shared by the Step-14 cloud-final training scripts."""
     parser = argparse.ArgumentParser(
         description=(
             f"{spec.script_name}: cloud SubprocVecEnv PPO training "
@@ -1457,7 +1452,7 @@ def main_cloud_script(
     *,
     repo_root: Optional[Path] = None,
 ) -> int:
-    """Top-level ``main`` for :mod:`scripts.train_ppo_cloud_1m` / ``3m`` / debug.
+    """Top-level ``main`` for cloud-final scripts (1m / 1.5m / 3m) and debug.
 
     Catches uncaught exceptions that occur before or outside the inner
     :func:`run_cloud_final_training` handler (e.g. config resolution, early
