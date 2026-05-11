@@ -21,6 +21,7 @@ from src.rl.callbacks import (
     CheckpointPaths,
     ValidationCallback,
     ValidationOutcome,
+    format_checkpoint_milestone_filename,
     format_checkpoint_step_filename,
     format_emergency_checkpoint_filename,
     format_emergency_metadata_filename,
@@ -196,6 +197,17 @@ def test_aggregate_drops_nonfinite_episodes() -> None:
 # -----------------------------------------------------------------------------
 # Test 3: checkpoint filename formatting
 # -----------------------------------------------------------------------------
+
+
+def test_format_checkpoint_milestone_filename() -> None:
+    assert (
+        format_checkpoint_milestone_filename(250_000)
+        == "checkpoint_step_0250000.zip"
+    )
+    assert (
+        format_checkpoint_milestone_filename(1_523_712)
+        == "checkpoint_step_1523712.zip"
+    )
 
 
 @pytest.mark.parametrize(

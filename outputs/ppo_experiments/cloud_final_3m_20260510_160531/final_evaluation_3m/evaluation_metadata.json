@@ -1,12 +1,12 @@
 {
-  "model_path": "/content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/best_validation_model.zip",
+  "model_path": "outputs\\ppo_experiments\\cloud_final_3m_20260510_160531\\checkpoints\\best_validation_model.zip",
   "model_source": "best_validation",
-  "validation_checkpoint_timestep": 3000000,
+  "validation_checkpoint_timestep": 2750000,
   "best_validation_score": 72.45833333333331,
-  "best_validation_checkpoint_path": "/content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/best_validation_model.zip",
+  "best_validation_checkpoint_path": null,
   "test_evaluation_checkpoint_used": "best_validation",
-  "test_evaluation_checkpoint_path": "/content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/best_validation_model.zip",
-  "test_split_path": "/content/IDeA/data/generated/test_patient_day_pairs.json",
+  "test_evaluation_checkpoint_path": "outputs\\ppo_experiments\\cloud_final_3m_20260510_160531\\checkpoints\\best_validation_model.zip",
+  "test_split_path": "C:\\Users\\HKMESU\\Desktop\\HARE KRISHNA - IDeA Final project evaluation\\insulin-rl-controller\\data\\generated\\test_patient_day_pairs.json",
   "n_test_episodes": 100,
   "deterministic_policy": true,
   "evaluation_seed": 42,
@@ -20,18 +20,19 @@
     "micro_bolus_high": 0.20000000298023224
   },
   "safety_shield_enabled": true,
-  "output_dir": "/content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/final_evaluation_3m",
-  "generated_at_utc": "2026-05-10T16:53:51.429162+00:00",
-  "git_commit_hash": "af646310bf6ea89462dbf21258a03020f786ef99",
+  "output_dir": "outputs\\ppo_experiments\\cloud_final_3m_20260510_160531\\final_evaluation_3m",
+  "generated_at_utc": "2026-05-11T03:34:15.858086+00:00",
+  "git_commit_hash": "45c05f5736503a510d61d22669493af48cddcd92",
   "extra": {
-    "experiment_dir": "/content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531",
-    "post_training_test_eval": true,
-    "run_mode": "cloud_final_3m",
-    "script": "train_ppo_cloud_3m.py",
-    "elapsed_seconds": 81.38015174865723,
-    "elapsed_hhmmss": "00:01:21",
-    "last_validation_score_from_history": 69.26041666666666,
-    "best_validation_metadata_score": 72.45833333333331,
-    "best_validation_checkpoint_path_disk": "/content/IDeA/outputs/ppo_experiments/cloud_final_3m_20260510_160531/checkpoints/best_validation_model.zip"
+    "experiment_dir": "outputs\\ppo_experiments\\cloud_final_3m_20260510_160531",
+    "final_test_pairs_json": "outputs\\ppo_experiments\\cloud_final_3m_20260510_160531\\final_evaluation_3m\\final_test_100_pairs.json",
+    "elapsed_seconds": 70.09375262260437,
+    "elapsed_hhmmss": "00:01:10",
+    "episodes_per_second": 1.426660668867531,
+    "steps_per_second": 650.9281967774997,
+    "controllers_evaluated": [
+      "ppo",
+      "conservative_baseline_0p8_0p0"
+    ]
   }
 }

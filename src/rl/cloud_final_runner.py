@@ -38,7 +38,7 @@ import csv
 import json
 import logging
 import math
-import os
+import shutil
 import time
 import traceback
 from dataclasses import dataclass
@@ -83,6 +83,9 @@ from src.rl.ppo_config import (
 from src.rl.ppo_trainer import PPOTrainer
 from src.rl.vec_env import build_cloud_subproc_vec_env
 
+from src.evaluation.diagnostic_report import (
+    generate_diagnostic_evaluation_report,
+)
 from src.evaluation.final_evaluation import (
     DEFAULT_BASELINE_ACTION,
     DEFAULT_BASELINE_LABEL,
@@ -169,6 +172,14 @@ class CloudFinalRunSpec:
     rollout_total_batch_size: int = ROLLOUT_TOTAL_BATCH_SIZE
     checkpoint_freq_steps: int = CLOUD_FINAL_CHECKPOINT_FREQ_STEPS
     validation_freq_steps: int = CLOUD_FINAL_VALIDATION_FREQ_STEPS
+    checkpoint_milestones: Optional[Tuple[int, ...]] = None
+    """Optional explicit env-timestep crossings for numbered checkpoints."""
+    validation_milestones: Optional[Tuple[int, ...]] = None
+    """Optional explicit env-timestep crossings for validation passes."""
+    final_model_step_basename: Optional[str] = None
+    """When set, ``run_cloud_final_training`` copies ``final_model.zip`` to this name."""
+    generate_diagnostic_evaluation_report: bool = False
+    """When True, run :func:`generate_diagnostic_evaluation_report` after test eval."""
     # Post-training read-only test-set evaluation (Step 15 + 16).
     auto_run_test_eval: bool = True
     test_eval_model_source: str = "auto"
@@ -188,10 +199,14 @@ class CloudFinalRunSpec:
                 "requested_total_timesteps must be positive; got "
                 f"{self.requested_total_timesteps}."
             )
-        if self.run_mode not in ("cloud_final_1m", "cloud_final_3m"):
+        if self.run_mode not in (
+            "cloud_final_1m",
+            "cloud_final_3m",
+            "cloud_final_1_5m",
+        ):
             raise ValueError(
                 "CloudFinalRunSpec.run_mode must be one of "
-                "('cloud_final_1m', 'cloud_final_3m'); got "
+                "('cloud_final_1m', 'cloud_final_3m', 'cloud_final_1_5m'); got "
                 f"{self.run_mode!r}."
             )
         allowed = ("auto", "final", "best_validation")
@@ -467,9 +482,18 @@ def resolve_cloud_final_config(
         cfg.logging.suppress_glucose_range_warnings = False
 
     cfg.__post_init__()
-    # 1M run: always disable best-checkpoint writes (same as run-mode default).
-    if spec.run_mode == "cloud_final_1m":
+    if spec.run_mode in ("cloud_final_1m", "cloud_final_1_5m"):
         cfg.validation.best_checkpoint_updates_enabled = False
+    if spec.run_mode == "cloud_final_1_5m":
+        cfg.progress.long_run_min_interval = 100_000
+    if spec.checkpoint_milestones is not None:
+        cfg.checkpoint.milestone_checkpoint_steps = tuple(
+            int(x) for x in spec.checkpoint_milestones
+        )
+    if spec.validation_milestones is not None:
+        cfg.validation.milestone_validation_steps = tuple(
+            int(x) for x in spec.validation_milestones
+        )
     validate_ppo_config(cfg)
     resolve_cloud_dataset_paths_absolute(cfg)
     return cfg
@@ -959,21 +983,29 @@ def resolve_post_training_test_eval_model(
     paths: CheckpointPaths,
     *,
     allow_fallback_to_final: bool,
+    model_source_preference: str = "auto",
 ) -> Tuple[Path, str, List[str]]:
     """Pick the checkpoint for post-training test evaluation (1M and 3M).
 
     Returns ``(path, model_source, warning_lines)`` where ``model_source`` is
     ``best_validation``, ``final``, or ``latest``.
 
-    Resolution (same for all cloud-final runs):
+    Resolution when ``model_source_preference`` is ``"auto"`` (default):
 
     1. ``checkpoints/best_validation_model.zip`` if it exists.
     2. Else ``final_model.zip`` if fallback is allowed and the file exists.
     3. Else ``latest_model.zip`` if fallback is allowed and the file exists.
     4. Else raise :class:`FileNotFoundError` with a clear message.
 
-    When ``allow_fallback_to_final`` is ``False``, step 1 must succeed or a
-    :class:`FileNotFoundError` is raised.
+    When ``model_source_preference`` is ``"final"``, only ``final_model.zip``
+    (then ``latest_model.zip``) are considered — **never** the best-validation
+    checkpoint — so test evaluation always reflects the training endpoint model.
+
+    When ``model_source_preference`` is ``"best_validation"`` and the best checkpoint
+    is missing, behaviour matches ``"auto"`` if fallback is allowed.
+
+    When ``allow_fallback_to_final`` is ``False`` for modes that require best,
+    a :class:`FileNotFoundError` is raised.
     """
     final_z = paths.checkpoint_dir / "final_model.zip"
     latest_z = paths.checkpoint_dir / "latest_model.zip"
@@ -985,7 +1017,32 @@ def resolve_post_training_test_eval_model(
         logger.warning("%s", msg.replace("\n", " | "))
         warnings.append(msg)
 
-    if best_z.is_file():
+    pref = str(model_source_preference or "auto").strip().lower()
+    if pref not in ("auto", "final", "best_validation"):
+        raise ValueError(
+            f"model_source_preference must be 'auto', 'final', or "
+            f"'best_validation'; got {model_source_preference!r}."
+        )
+
+    if pref == "final":
+        if final_z.is_file():
+            return final_z, "final", warnings
+        if latest_z.is_file():
+            _warn(
+                "[TEST EVAL] Using latest_model.zip because final_model.zip "
+                "was not found (preference=final)."
+            )
+            return latest_z, "latest", warnings
+        raise FileNotFoundError(
+            "Post-training test evaluation requested final_model.zip "
+            f"(preference=final), but neither {final_z.name} nor "
+            f"{latest_z.name} was found."
+        )
+
+    if pref == "best_validation" and best_z.is_file():
+        return best_z, "best_validation", warnings
+
+    if pref == "auto" and best_z.is_file():
         return best_z, "best_validation", warnings
 
     if not allow_fallback_to_final:
@@ -1055,6 +1112,7 @@ def run_post_training_test_evaluation(
         model_path, model_source, warns = resolve_post_training_test_eval_model(
             paths,
             allow_fallback_to_final=allow_fb,
+            model_source_preference=str(spec.test_eval_model_source),
         )
         out["warnings"] = list(warns)
         out["checkpoint_type"] = str(model_source)
@@ -1176,7 +1234,11 @@ def run_post_training_test_evaluation(
         run_label = (
             "1M cloud-final"
             if spec.run_mode == "cloud_final_1m"
-            else f"{spec.run_mode} cloud-final"
+            else (
+                "1.5M cloud-final (no best checkpoint; test eval = final model)"
+                if spec.run_mode == "cloud_final_1_5m"
+                else f"{spec.run_mode} cloud-final"
+            )
         )
         pairing_summary = {
             "n_unique_patients": 50,
@@ -1252,6 +1314,9 @@ def run_post_training_test_evaluation(
                 per_episode_rows=all_ep,
                 plot_result=plot_result,
                 output_path=out_paths.summary_md,
+                per_step_rows=[r.to_row() for r in all_step],
+                patients_json_path=Path(cfg.paths.test_patients_path),
+                meal_days_json_path=Path(cfg.paths.test_meal_day_schedule_path),
             )
             out["metadata_report_status"] = "PASS"
         except Exception as meta_exc:
@@ -1285,6 +1350,9 @@ def run_post_training_test_evaluation(
                     pairing_summary=pairing_summary,
                     output_path=out_paths.pdf_report,
                     artefact_paths=artefact_paths,
+                    per_step_rows=[r.to_row() for r in all_step],
+                    patients_json_path=Path(cfg.paths.test_patients_path),
+                    meal_days_json_path=Path(cfg.paths.test_meal_day_schedule_path),
                 )
                 out["pdf_path"] = pdf_path
                 out["pdf_report_status"] = "PASS" if pdf_path else "FAILED"
@@ -1292,6 +1360,29 @@ def run_post_training_test_evaluation(
                     out["pdf_report_error"] = (
                         "generate_pdf_report returned falsy path"
                     )
+                if bool(spec.generate_diagnostic_evaluation_report):
+                    try:
+                        diag = generate_diagnostic_evaluation_report(
+                            output_dir=out_paths.output_dir,
+                            per_step_rows=[r.to_row() for r in all_step],
+                            per_episode_rows=all_ep,
+                            aggregate_payload=aggregate_payload,
+                            metadata=meta,
+                            patients_json_path=Path(cfg.paths.test_patients_path),
+                            meal_days_json_path=Path(
+                                cfg.paths.test_meal_day_schedule_path
+                            ),
+                        )
+                        out["diagnostic_report_html"] = str(diag.html_path)
+                        for w in diag.warnings[:20]:
+                            logger.warning("diagnostic eval: %s", w)
+                    except Exception as diag_exc:
+                        out["diagnostic_report_error"] = str(diag_exc)
+                        logger.warning(
+                            "diagnostic evaluation report failed: %s",
+                            diag_exc,
+                            exc_info=True,
+                        )
             except Exception as pdf_exc:
                 out["pdf_path"] = None
                 out["pdf_report_status"] = "FAILED"
@@ -1686,6 +1777,26 @@ def run_cloud_final_training(
                 appended if appended.is_file() else latest_target
             )
 
+        if (
+            spec.final_model_step_basename
+            and final_model_path
+            and Path(final_model_path).is_file()
+        ):
+            extra_p = paths.checkpoint_dir / str(spec.final_model_step_basename)
+            try:
+                shutil.copy2(Path(final_model_path), extra_p)
+                print(
+                    f"[CKPT] Copied final model to {extra_p.name}",
+                    flush=True,
+                )
+            except Exception as copy_exc:
+                logger.warning(
+                    "rl.cloud_final_runner: could not copy final model to %s: %s",
+                    extra_p,
+                    copy_exc,
+                    exc_info=True,
+                )
+
         emergency_triggered, emergency_reason = _emergency_callback_state(
             callback_list
         )
@@ -1791,6 +1902,7 @@ def run_cloud_final_training(
         )
         try:
             diagnostics.set_phase(PHASE_FINAL_TEST_EVALUATION)
+            t_te0 = time.perf_counter()
             te_result = run_post_training_test_evaluation(
                 spec=spec,
                 cfg=cfg,
@@ -1798,6 +1910,9 @@ def run_cloud_final_training(
                 args=args,
                 run_test_eval=want_test_eval,
                 device_override=getattr(args, "device", None),
+            )
+            te_result["evaluation_wall_seconds"] = float(
+                time.perf_counter() - t_te0
             )
             te_result_holder = dict(te_result)
             test_eval_status_out = str(
@@ -1818,6 +1933,17 @@ def run_cloud_final_training(
             logger.error(
                 "rl.cloud_final_runner: post-training evaluation failed: %s",
                 exc,
+                exc_info=True,
+            )
+        try:
+            if (
+                trainer is not None
+                and getattr(trainer.model, "logger", None) is not None
+            ):
+                trainer.model.logger.dump(int(completed_total))
+        except Exception:
+            logger.warning(
+                "rl.cloud_final_runner: final SB3 logger flush (dump) failed",
                 exc_info=True,
             )
     diag_timing = diagnostics.to_summary_dict(
@@ -1921,6 +2047,18 @@ def run_cloud_final_training(
             f"  PDF report path: {pdf_path_disp}",
             f"  Report generation error: {rpt_err_disp}",
         ]
+        te_wall = te_result_holder.get("evaluation_wall_seconds")
+        if te_wall is not None:
+            extra_summary.append(
+                "  Post-training evaluation + report wall time: "
+                f"{_format_elapsed(float(te_wall))}"
+            )
+        tr_approx = (diag_timing or {}).get("training_elapsed_seconds_approx")
+        if tr_approx is not None:
+            extra_summary.append(
+                "  Approx. training wall time (excl. checkpoint/validation): "
+                f"{_format_elapsed(float(tr_approx))}"
+            )
         print(
             format_run_complete_banner(
                 spec=spec,

@@ -273,6 +273,7 @@ PER_STEP_FIELDS: Tuple[str, ...] = (
     "cumulative_reward",
     "meal_carbs",
     "time_since_meal",
+    "scheduled_basal_u_per_h",
     "basal_insulin_delivered",
     "bolus_insulin_delivered",
     "total_insulin_delivered_so_far",
@@ -546,6 +547,7 @@ class PerStepRecord:
     cumulative_reward: float
     meal_carbs: Optional[float]
     time_since_meal: Optional[float]
+    scheduled_basal_u_per_h: Optional[float]
     basal_insulin_delivered: Optional[float]
     bolus_insulin_delivered: Optional[float]
     total_insulin_delivered_so_far: float
@@ -759,6 +761,9 @@ def run_per_step_episode(
 
         meal_carbs = _coerce_float(info.get("latest_meal_carbs_g"))
         time_since_meal = _coerce_float(info.get("time_since_latest_meal_min"))
+        sched_basal_u_per_h = _coerce_float(
+            info.get("scheduled_basal_u_per_h")
+        )
 
         basal_step = _coerce_float(info.get("basal_units_this_step"))
         bolus_step = _coerce_float(info.get("delivered_micro_bolus_u"))
@@ -821,6 +826,7 @@ def run_per_step_episode(
             cumulative_reward=float(cumulative_reward),
             meal_carbs=meal_carbs,
             time_since_meal=time_since_meal,
+            scheduled_basal_u_per_h=sched_basal_u_per_h,
             basal_insulin_delivered=basal_step,
             bolus_insulin_delivered=bolus_step,
             total_insulin_delivered_so_far=float(cumulative_total_insulin),

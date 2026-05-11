@@ -26,6 +26,7 @@ the final evaluation to fail.
 from __future__ import annotations
 
 import csv
+import html
 import json
 import logging
 import math
@@ -765,6 +766,9 @@ def generate_markdown_summary(
     output_path: Union[str, Path],
     ppo_label: str = DEFAULT_PPO_LABEL,
     baseline_label: str = DEFAULT_BASELINE_LABEL,
+    per_step_rows: Optional[Sequence[Mapping[str, Any]]] = None,
+    patients_json_path: Optional[Path] = None,
+    meal_days_json_path: Optional[Path] = None,
 ) -> Path:
     """Render ``final_evaluation_summary.md`` from already-computed data."""
     out = Path(output_path)
@@ -911,6 +915,29 @@ def generate_markdown_summary(
         )
     lines.append("")
 
+    if per_step_rows is not None:
+        from src.evaluation.diagnostic_report import (
+            append_diagnostic_sections_to_markdown,
+            build_diagnostic_tabular_bundle,
+        )
+
+        diag_bundle = build_diagnostic_tabular_bundle(
+            per_step_rows=per_step_rows,
+            per_episode_rows=per_episode_rows,
+            aggregate_payload=aggregate_payload,
+            ppo_label=ppo_label,
+            baseline_label=baseline_label,
+            patients_json_path=patients_json_path,
+            meal_days_json_path=meal_days_json_path,
+        )
+        append_diagnostic_sections_to_markdown(
+            lines,
+            md_table=_md_table,
+            bundle=diag_bundle,
+        )
+        for w in diag_bundle.warnings[:25]:
+            logger.warning("diagnostic (markdown embed): %s", w)
+
     # Section G: interpretation note.
     lines.append("## Interpretation note")
     lines.append("")
@@ -924,22 +951,34 @@ def generate_markdown_summary(
     lines.append("")
 
     # Plot inventory.
-    if plot_result is not None:
+    if plot_result is not None or per_step_rows is not None:
         lines.append("## Plot inventory")
         lines.append("")
-        if plot_result.saved:
+        if plot_result is not None and plot_result.saved:
             lines.append("Saved plots:")
             lines.append("")
             for key, path in sorted(plot_result.saved.items()):
                 rel = Path(path).name
                 lines.append(f"- `{key}`: ![{key}](plots/{rel})")
             lines.append("")
-        if plot_result.skipped:
+        if plot_result is not None and plot_result.skipped:
             lines.append("Skipped plots:")
             lines.append("")
             for key, reason in sorted(plot_result.skipped.items()):
                 lines.append(f"- `{key}`: {reason}")
             lines.append("")
+        if per_step_rows is not None:
+            diag_dir = out.parent / "plots"
+            if diag_dir.is_dir():
+                diag_pngs = sorted(diag_dir.glob("diag_*.png"))
+                if diag_pngs:
+                    lines.append("Diagnostic figures (`diag_*.png`):")
+                    lines.append("")
+                    for pth in diag_pngs:
+                        lines.append(
+                            f"- `{pth.name}`: ![{pth.stem}](plots/{pth.name})"
+                        )
+                    lines.append("")
 
     lines.append(
         "Generated at "
@@ -1093,6 +1132,9 @@ def generate_pdf_report(
     ppo_label: str = DEFAULT_PPO_LABEL,
     baseline_label: str = DEFAULT_BASELINE_LABEL,
     artefact_paths: Optional[Mapping[str, Any]] = None,
+    per_step_rows: Optional[Sequence[Mapping[str, Any]]] = None,
+    patients_json_path: Optional[Path] = None,
+    meal_days_json_path: Optional[Path] = None,
 ) -> Path:
     """Render ``final_evaluation_report.pdf`` using ReportLab (Helvetica)."""
     from reportlab.lib import colors  # type: ignore[import-untyped]
@@ -1201,6 +1243,94 @@ def generate_pdf_report(
         )
         story.append(tbl)
         story.append(Spacer(1, 10))
+
+    def _diagnostic_table_column_groups(n_cols: int) -> List[List[int]]:
+        """Split wide tables into chunks that fit portrait width; repeat first two columns."""
+        max_first = 8
+        max_cont = 6
+        if n_cols <= max_first:
+            return [list(range(n_cols))]
+        groups: List[List[int]] = [list(range(max_first))]
+        pos = max_first
+        while pos < n_cols:
+            take = min(max_cont, n_cols - pos)
+            if n_cols >= 2:
+                groups.append([0, 1] + list(range(pos, pos + take)))
+            else:
+                groups.append(list(range(pos, pos + take)))
+            pos += take
+        return groups
+
+    def diagnostic_pdf_table(section_title: str, rows: List[List[str]]) -> None:
+        """Wide diagnostic tables: wrap text and split across sub-tables so nothing is clipped."""
+        story.append(Paragraph(section_title, styles["Heading2"]))
+        if not rows:
+            story.append(Paragraph("(no rows)", styles["Normal"]))
+            return
+        ncols = len(rows[0])
+        avail = float(_frame_w_pt) * 0.97
+        col_groups = _diagnostic_table_column_groups(ncols)
+        for gi, idxs in enumerate(col_groups):
+            if gi > 0:
+                story.append(
+                    Paragraph(
+                        f"<i>{html.escape(section_title)} (continued)</i>",
+                        styles["Normal"],
+                    )
+                )
+                story.append(Spacer(1, 4))
+            n_sub = len(idxs)
+            fs = 7 if n_sub <= 8 else (6 if n_sub <= 10 else 5)
+            if n_sub == 2:
+                col_widths = [avail * 0.22, avail * 0.74]
+            else:
+                col_w = avail / float(n_sub) if n_sub else avail
+                col_widths = [col_w] * n_sub
+            flow_data: List[List[Any]] = []
+            for ri, row in enumerate(rows):
+                if len(row) != ncols:
+                    continue
+                pr_cells: List[Any] = []
+                for j in idxs:
+                    raw = "" if row[j] is None else str(row[j])
+                    safe = (
+                        raw.replace("&", "&amp;")
+                        .replace("<", "&lt;")
+                        .replace(">", "&gt;")
+                    )
+                    if ri == 0:
+                        pr_cells.append(
+                            Paragraph(
+                                f"<b><font size='{fs}'>{safe}</font></b>",
+                                styles["Normal"],
+                            )
+                        )
+                    else:
+                        pr_cells.append(
+                            Paragraph(f"<font size='{fs}'>{safe}</font>", styles["Normal"])
+                        )
+                flow_data.append(pr_cells)
+            tbl = Table(
+                flow_data,
+                colWidths=col_widths,
+                hAlign="LEFT",
+                repeatRows=1,
+            )
+            tbl.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
+                        ("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
+                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 1.5),
+                        ("RIGHTPADDING", (0, 0), (-1, -1), 1.5),
+                        ("TOPPADDING", (0, 0), (-1, -1), 1.5),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5),
+                    ]
+                )
+            )
+            story.append(tbl)
+            story.append(Spacer(1, 10))
 
     def body_aggregate() -> None:
         story.append(Paragraph("Aggregate results", styles["Heading1"]))
@@ -1335,6 +1465,71 @@ def generate_pdf_report(
                     story.append(Paragraph(f"  • {reason}: {cnt}", styles["Normal"]))
         story.append(PageBreak())
 
+    diag_bundle: Optional[Any] = None
+    if per_step_rows is not None:
+        from src.evaluation.diagnostic_report import (
+            build_diagnostic_tabular_bundle,
+            iter_diagnostic_pdf_tables,
+        )
+
+        diag_bundle = build_diagnostic_tabular_bundle(
+            per_step_rows=per_step_rows,
+            per_episode_rows=per_episode_rows,
+            aggregate_payload=aggregate_payload,
+            ppo_label=ppo_label,
+            baseline_label=baseline_label,
+            patients_json_path=patients_json_path,
+            meal_days_json_path=meal_days_json_path,
+        )
+        for w in diag_bundle.warnings[:25]:
+            logger.warning("diagnostic (pdf embed): %s", w)
+
+    def body_diagnostic_extended() -> None:
+        if diag_bundle is None:
+            return
+
+        story.append(
+            Paragraph("Extended diagnostic statistics", styles["Heading1"])
+        )
+        story.append(
+            Paragraph(
+                "Tables mirror supplementary diagnostic CSVs (reward decomposition, "
+                "episode categories, glucose-band and phase-stratified behaviour, "
+                "subgroups). Penalty-style reward components are costs (larger is worse).",
+                styles["Normal"],
+            )
+        )
+        story.append(Spacer(1, 8))
+        for title, rows in iter_diagnostic_pdf_tables(diag_bundle):
+            diagnostic_pdf_table(title, rows)
+        story.append(PageBreak())
+
+        from reportlab.platypus import Image as RLImage  # type: ignore[import-untyped]
+
+        plots_d = out.parent / "plots"
+        if plots_d.is_dir():
+            diag_figs = sorted(plots_d.glob("diag_*.png"))
+            if diag_figs:
+                story.append(Paragraph("Diagnostic figures", styles["Heading1"]))
+                for idx, pth in enumerate(diag_figs):
+                    if idx > 0:
+                        story.append(PageBreak())
+                    story.append(
+                        Paragraph(pth.name, styles["Heading2"])
+                    )
+                    _append_scaled_plot_to_pdf_story(
+                        story=story,
+                        plot_key=pth.name,
+                        image_path=pth,
+                        max_w_pt=max_plot_w_pt,
+                        max_h_pt=max_plot_h_pt,
+                        styles=styles,
+                        Image=RLImage,
+                        Paragraph=Paragraph,
+                        Spacer=Spacer,
+                    )
+        story.append(PageBreak())
+
     def body_pairing() -> None:
         story.append(Paragraph("Patient-day pairing summary", styles["Heading1"]))
         pj = str(pairing_summary.get("pairs_json_path") or "")
@@ -1421,6 +1616,7 @@ def generate_pdf_report(
     add_section("aggregate", body_aggregate)
     add_section("deltas", body_deltas)
     add_section("safety", body_safety_summary)
+    add_section("diagnostic_extended", body_diagnostic_extended)
     add_section("pairing", body_pairing)
     add_section("plots", body_plots)
     add_section("interpretation", body_interpretation)

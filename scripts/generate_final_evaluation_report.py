@@ -39,6 +39,9 @@ from src.evaluation.final_evaluation import (  # noqa: E402
     save_aggregate_csv,
     save_aggregate_json,
 )
+from src.evaluation.diagnostic_report import (  # noqa: E402
+    generate_diagnostic_evaluation_report,
+)
 from src.evaluation.final_report import (  # noqa: E402
     generate_all_plots,
     generate_markdown_summary,
@@ -48,6 +51,7 @@ from src.evaluation.final_report import (  # noqa: E402
     load_per_episode_csv,
     load_per_step_csv,
 )
+from src.rl.ppo_config import default_ppo_config  # noqa: E402
 
 logger = logging.getLogger("scripts.generate_final_evaluation_report")
 
@@ -80,6 +84,12 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         action="store_true",
         default=False,
         help="Skip markdown regeneration (plots only).",
+    )
+    parser.add_argument(
+        "--no-diagnostic-report",
+        action="store_true",
+        default=False,
+        help="Skip diagnostic HTML + supplementary CSV/PNG regeneration.",
     )
     parser.add_argument(
         "--recompute-aggregate",
@@ -201,6 +211,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             flush=True,
         )
 
+    if not args.no_diagnostic_report:
+        cfg = default_ppo_config()
+        print("[REPORT] diagnostic evaluation artefacts ...", flush=True)
+        diag = generate_diagnostic_evaluation_report(
+            output_dir=paths.output_dir,
+            per_step_rows=per_step_rows,
+            per_episode_rows=per_episode_rows,
+            aggregate_payload=aggregate_payload,
+            metadata=metadata,
+            patients_json_path=Path(cfg.paths.test_patients_path),
+            meal_days_json_path=Path(cfg.paths.test_meal_day_schedule_path),
+        )
+        print(f"[REPORT] diagnostic HTML: {diag.html_path}", flush=True)
+        for w in diag.warnings[:20]:
+            logger.warning("diagnostic: %s", w)
+
     if not args.no_report:
         out = generate_markdown_summary(
             metadata=metadata,
@@ -208,6 +234,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             per_episode_rows=per_episode_rows,
             plot_result=plot_result,
             output_path=paths.summary_md,
+            per_step_rows=per_step_rows,
+            patients_json_path=Path(cfg.paths.test_patients_path),
+            meal_days_json_path=Path(cfg.paths.test_meal_day_schedule_path),
         )
         print(f"[REPORT] markdown summary: {out}", flush=True)
 
@@ -239,6 +268,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             pairing_summary=pairing_summary,
             output_path=paths.pdf_report,
             artefact_paths=artefact_paths,
+            per_step_rows=per_step_rows,
+            patients_json_path=Path(cfg.paths.test_patients_path),
+            meal_days_json_path=Path(cfg.paths.test_meal_day_schedule_path),
         )
         print(f"[REPORT] PDF report: {pdf_out}", flush=True)
 

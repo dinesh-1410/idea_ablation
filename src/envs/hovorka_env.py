@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1098,6 +1099,19 @@ class HovorkaGymEnv(gym.Env):
         )
         iob_summary = self.current_iob_summary()
 
+        rb = reward_info.get("reward_breakdown")
+        reward_components: Optional[Dict[str, Any]] = None
+        if isinstance(rb, dict):
+            rc: Dict[str, float] = {}
+            for k, v in rb.items():
+                try:
+                    fv = float(v)  # type: ignore[arg-type]
+                except (TypeError, ValueError):
+                    continue
+                if math.isfinite(fv):
+                    rc[str(k)] = fv
+            reward_components = rc or None
+
         info: Dict[str, Any] = {
             "glucose_mgdl": glucose_mgdl,
             "observed_glucose_mgdl": observed_glucose_mgdl,
@@ -1122,7 +1136,8 @@ class HovorkaGymEnv(gym.Env):
             "iob": iob_summary,
             "shield_decision": self._last_shield_decision,
             "reward_info": reward_info,
-            "reward_breakdown": reward_info.get("reward_breakdown"),
+            "reward_breakdown": rb,
+            "reward_components": reward_components,
             "failure_reason": reward_info.get("failure_reason"),
         }
         if terminated:

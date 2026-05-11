@@ -57,6 +57,9 @@ from src.evaluation.final_evaluation import (  # noqa: E402  (import after sys.p
     save_per_step_csv,
     validate_final_test_100_pairs,
 )
+from src.evaluation.diagnostic_report import (  # noqa: E402
+    generate_diagnostic_evaluation_report,
+)
 from src.evaluation.final_report import (  # noqa: E402
     generate_all_plots,
     generate_markdown_summary,
@@ -183,6 +186,15 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         action="store_true",
         default=False,
         help="Skip markdown summary generation.",
+    )
+    parser.add_argument(
+        "--no-diagnostic-report",
+        action="store_true",
+        default=False,
+        help=(
+            "Skip the extended diagnostic HTML report, extra CSV summaries, "
+            "and diagnostic PNG plots (does not affect legacy markdown/PDF)."
+        ),
     )
     parser.add_argument(
         "--compare-models",
@@ -680,6 +692,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     save_evaluation_metadata(metadata, paths.metadata_json)
     print(f"[FINAL EVAL] metadata JSON: {paths.metadata_json}", flush=True)
 
+    aggregate_payload: Dict[str, Any] = {
+        "controllers": {
+            DEFAULT_PPO_LABEL: ppo_aggregate,
+        },
+    }
+    if baseline_aggregate is not None:
+        aggregate_payload["controllers"][
+            DEFAULT_BASELINE_LABEL
+        ] = baseline_aggregate
+    for label, agg in extra_aggregates.items():
+        aggregate_payload["controllers"][label] = agg
+    if deltas is not None:
+        aggregate_payload["ppo_minus_baseline"] = deltas
+
     # Plots.
     plot_result = None
     if not args.no_plots:
@@ -694,30 +720,36 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             flush=True,
         )
 
+    if not args.no_diagnostic_report:
+        print(
+            "[FINAL EVAL] generating diagnostic HTML + CSV tables ...",
+            flush=True,
+        )
+        diag = generate_diagnostic_evaluation_report(
+            output_dir=paths.output_dir,
+            per_step_rows=[r.to_row() for r in all_step_records],
+            per_episode_rows=all_per_episode,
+            aggregate_payload=aggregate_payload,
+            metadata=metadata,
+            patients_json_path=Path(config.paths.test_patients_path),
+            meal_days_json_path=Path(config.paths.test_meal_day_schedule_path),
+        )
+        print(f"[FINAL EVAL] diagnostic report: {diag.html_path}", flush=True)
+        for w in diag.warnings[:25]:
+            logger.warning("diagnostic: %s", w)
+
     # Markdown + PDF reports.
     pdf_out: Optional[Path] = None
     if not args.no_report:
-        # We don't keep the full aggregate JSON in memory here; compose a
-        # minimal aggregate_payload structure for the markdown helper.
-        aggregate_payload = {
-            "controllers": {
-                DEFAULT_PPO_LABEL: ppo_aggregate,
-            }
-        }
-        if baseline_aggregate is not None:
-            aggregate_payload["controllers"][
-                DEFAULT_BASELINE_LABEL
-            ] = baseline_aggregate
-        for label, agg in extra_aggregates.items():
-            aggregate_payload["controllers"][label] = agg
-        if deltas is not None:
-            aggregate_payload["ppo_minus_baseline"] = deltas
         generate_markdown_summary(
             metadata=metadata,
             aggregate_payload=aggregate_payload,
             per_episode_rows=all_per_episode,
             plot_result=plot_result,
             output_path=paths.summary_md,
+            per_step_rows=[r.to_row() for r in all_step_records],
+            patients_json_path=Path(config.paths.test_patients_path),
+            meal_days_json_path=Path(config.paths.test_meal_day_schedule_path),
         )
         print(f"[FINAL EVAL] markdown summary: {paths.summary_md}", flush=True)
 
@@ -745,6 +777,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             pairing_summary=pairing_summary,
             output_path=paths.pdf_report,
             artefact_paths=artefact_paths,
+            per_step_rows=[r.to_row() for r in all_step_records],
+            patients_json_path=Path(config.paths.test_patients_path),
+            meal_days_json_path=Path(config.paths.test_meal_day_schedule_path),
         )
         print(f"[FINAL EVAL] PDF report: {pdf_out}", flush=True)
 

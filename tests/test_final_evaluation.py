@@ -403,6 +403,7 @@ class _DummyTestEnv(gym.Env):
             "solver_success": True,
             "latest_meal_carbs_g": 0.0,
             "time_since_latest_meal_min": 0.0,
+            "scheduled_basal_u_per_h": 0.384,
             "reward_breakdown": {
                 "glucose_risk_penalty_cost": 0.01,
                 "glucose_only_reward": 1.0 if 70 <= glucose <= 180 else -1.0,
@@ -722,6 +723,7 @@ def _tiny_per_step_rows() -> List[Dict[str, Any]]:
                         "cumulative_reward": float(step),
                         "meal_carbs": 0.0,
                         "time_since_meal": 0.0,
+                        "scheduled_basal_u_per_h": 0.384,
                         "basal_insulin_delivered": 0.05,
                         "bolus_insulin_delivered": 0.0,
                         "total_insulin_delivered_so_far": 0.05 * step,

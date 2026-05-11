@@ -104,6 +104,11 @@ def script_3m() -> ModuleType:
     return _load_script_module("train_ppo_cloud_3m")
 
 
+@pytest.fixture(scope="module")
+def script_1_5m() -> ModuleType:
+    return _load_script_module("run_cloud_ppo_1_5m_no_best_update")
+
+
 # -----------------------------------------------------------------------------
 # Test 1 + 2: effective timestep calculation and overshoot
 # -----------------------------------------------------------------------------
@@ -118,6 +123,15 @@ def test_compute_overshoot_for_1m_round_to_one_rollout_above_request() -> None:
     assert overshoot.requested_total_timesteps == 1_000_000
     assert overshoot.overshoot == 7_616
     assert overshoot.overshoot < ROLLOUT_TOTAL_BATCH_SIZE
+
+
+def test_compute_overshoot_for_1_5m_exact_rollout_multiple() -> None:
+    overshoot = compute_overshoot_summary(
+        requested_total_timesteps=1_523_712,
+        rollout_total_batch_size=ROLLOUT_TOTAL_BATCH_SIZE,
+    )
+    assert overshoot.effective_total_timesteps == 1_523_712
+    assert overshoot.overshoot == 0
 
 
 def test_compute_overshoot_for_3m_round_to_one_rollout_above_request() -> None:
@@ -222,9 +236,11 @@ def _empty_args(**overrides: Any) -> argparse.Namespace:
         "resume_best": False,
         "resume_path": None,
         "no_action_logging": False,
+        "show_glucose_range_warnings": False,
         "verbose": 1,
         "run_test_eval": None,
         "no_test_eval_fallback_to_final": False,
+        "debug_total_timesteps": None,
     }
     defaults.update(overrides)
     return argparse.Namespace(**defaults)
@@ -259,6 +275,29 @@ def test_resolved_3m_config_enables_emergency_stop_and_2m_warmup(
     assert cfg.validation.training_validation_episodes == 50
     assert cfg.checkpoint.checkpoint_freq_steps == 250_000
     assert cfg.validation.validation_freq_steps == 250_000
+
+
+def test_resolved_1_5m_config_matches_script_spec(
+    tmp_path: Path, script_1_5m: ModuleType
+) -> None:
+    spec: CloudFinalRunSpec = script_1_5m.CLOUD_FINAL_1_5M_SPEC
+    args = _empty_args(experiment_name="test_1_5m_resolve")
+    cfg = resolve_cloud_final_config(spec, args)
+    cfg.paths.experiment_output_root = tmp_path
+    assert cfg.run_mode == "cloud_final_1_5m"
+    assert cfg.emergency_stop.enabled is True
+    assert cfg.validation.best_checkpoint_updates_enabled is False
+    assert cfg.validation.training_validation_episodes == 50
+    assert cfg.checkpoint.milestone_checkpoint_steps == (
+        script_1_5m.CLOUD_FINAL_1_5M_CHECKPOINT_MILESTONES
+    )
+    assert cfg.validation.milestone_validation_steps == (
+        script_1_5m.CLOUD_FINAL_1_5M_VALIDATION_MILESTONES
+    )
+    assert cfg.progress.long_run_min_interval == 100_000
+    assert spec.effective_total_timesteps == 1_523_712
+    assert spec.test_eval_model_source == "final"
+    assert spec.generate_diagnostic_evaluation_report is True
 
 
 # -----------------------------------------------------------------------------
@@ -544,4 +583,28 @@ def test_resolve_post_training_prefers_best_then_final_then_latest(
         allow_fallback_to_final=True,
     )
     assert kind == "best_validation"
+    assert not warns
+
+
+def test_resolve_post_training_final_prefers_final_over_best(
+    tmp_path: Path,
+) -> None:
+    cfg = PPOConfig(
+        run_mode="cloud_final_1_5m",
+        experiment_name="final_pref",
+        total_timesteps=100_000,
+    )
+    cfg.paths.experiment_output_root = tmp_path
+    paths = resolve_checkpoint_paths(cfg)
+    paths.ensure_directories()
+    ck = paths.checkpoint_dir
+    (ck / "final_model.zip").write_bytes(b"f")
+    (paths.best_model_path).write_bytes(b"b")
+    path, kind, warns = resolve_post_training_test_eval_model(
+        paths,
+        allow_fallback_to_final=True,
+        model_source_preference="final",
+    )
+    assert kind == "final"
+    assert path.name == "final_model.zip"
     assert not warns

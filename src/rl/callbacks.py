@@ -97,6 +97,7 @@ __all__ = [
     "ValidationOutcome",
     "build_training_callbacks",
     "build_validation_env_factory",
+    "format_checkpoint_milestone_filename",
     "format_checkpoint_step_filename",
     "format_emergency_checkpoint_filename",
     "format_emergency_metadata_filename",
@@ -296,6 +297,25 @@ def format_checkpoint_step_filename(num_timesteps: int) -> str:
             f"num_timesteps must be >= 0, got {num_timesteps}."
         )
     return f"checkpoint_step_{int(num_timesteps):09d}.zip"
+
+
+def format_checkpoint_milestone_filename(
+    milestone_timestep: int, *, width: int = 7
+) -> str:
+    """Return ``checkpoint_step_<milestone:0{width}d>.zip`` for round-milestone names.
+
+    Cloud-final 1.5M runs use this so periodic checkpoints read as e.g.
+    ``checkpoint_step_0250000.zip`` when the first crossing of 250k occurs
+    mid-rollout.
+    """
+    if int(milestone_timestep) < 0:
+        raise ValueError(
+            f"milestone_timestep must be >= 0, got {milestone_timestep}."
+        )
+    w = int(width)
+    if w <= 0:
+        raise ValueError(f"width must be positive, got {width}.")
+    return f"checkpoint_step_{int(milestone_timestep):0{w}d}.zip"
 
 
 def prune_numbered_checkpoints(
@@ -1465,6 +1485,17 @@ def _make_checkpoint_callback_class() -> Any:
             self._config = config
             self._paths = paths
             self._freq = int(config.checkpoint.checkpoint_freq_steps)
+            ms = getattr(
+                config.checkpoint, "milestone_checkpoint_steps", None
+            )
+            if ms:
+                self._ckpt_milestones: Optional[Tuple[int, ...]] = tuple(
+                    sorted(int(x) for x in ms)
+                )
+                self._ckpt_mi = 0
+            else:
+                self._ckpt_milestones = None
+                self._ckpt_mi = 0
             self._next_checkpoint_step = self._freq
             self._progress_callback = progress_callback
             self._diagnostics = diagnostics
@@ -1486,6 +1517,15 @@ def _make_checkpoint_callback_class() -> Any:
             if not bool(self._config.checkpoint.enabled):
                 return True
             steps = int(self.model.num_timesteps)
+            if self._ckpt_milestones is not None:
+                while (
+                    self._ckpt_mi < len(self._ckpt_milestones)
+                    and steps >= self._ckpt_milestones[self._ckpt_mi]
+                ):
+                    mlab = int(self._ckpt_milestones[self._ckpt_mi])
+                    self._ckpt_mi += 1
+                    self._save_now(steps, milestone_label=mlab)
+                return True
             if steps < self._next_checkpoint_step:
                 return True
             self._save_now(steps)
@@ -1493,12 +1533,17 @@ def _make_checkpoint_callback_class() -> Any:
                 self._next_checkpoint_step += self._freq
             return True
 
-        def _save_now(self, num_timesteps: int) -> None:
+        def _save_now(
+            self,
+            num_timesteps: int,
+            *,
+            milestone_label: Optional[int] = None,
+        ) -> None:
             if self._diagnostics is not None:
                 self._diagnostics.set_phase(PHASE_CHECKPOINTING)
             t0 = time.perf_counter()
             try:
-                self._save_now_inner(num_timesteps)
+                self._save_now_inner(num_timesteps, milestone_label=milestone_label)
             except Exception:
                 logger.error(
                     "rl.callbacks: checkpoint save failed at %s timesteps",
@@ -1510,8 +1555,13 @@ def _make_checkpoint_callback_class() -> Any:
                 dt = time.perf_counter() - t0
                 if self._diagnostics is not None:
                     self._diagnostics.add_checkpoint_time(dt)
+                label_note = (
+                    f"milestone={milestone_label}"
+                    if milestone_label is not None
+                    else f"steps={num_timesteps}"
+                )
                 timer_line = (
-                    f"[TIMER] checkpoint at {num_timesteps:,} took {dt:.3f}s"
+                    f"[TIMER] checkpoint ({label_note}) took {dt:.3f}s"
                 )
                 log_path = (
                     self._paths.progress_log_path
@@ -1524,7 +1574,12 @@ def _make_checkpoint_callback_class() -> Any:
                     log_path=log_path,
                 )
 
-        def _save_now_inner(self, num_timesteps: int) -> None:
+        def _save_now_inner(
+            self,
+            num_timesteps: int,
+            *,
+            milestone_label: Optional[int] = None,
+        ) -> None:
             saved_paths: List[Path] = []
             if bool(self._config.checkpoint.save_latest_checkpoint):
                 latest = self._paths.latest_model_path
@@ -1542,7 +1597,12 @@ def _make_checkpoint_callback_class() -> Any:
                     except Exception:  # pragma: no cover - defensive
                         pass
             if bool(self._config.checkpoint.save_numbered_checkpoints):
-                fname = format_checkpoint_step_filename(num_timesteps)
+                if milestone_label is not None:
+                    fname = format_checkpoint_milestone_filename(
+                        int(milestone_label)
+                    )
+                else:
+                    fname = format_checkpoint_step_filename(num_timesteps)
                 numbered = self._paths.checkpoint_dir / fname
                 _ppo_model_save_pickling_safe(self.model, numbered.with_suffix(""))
                 if not numbered.is_file():
@@ -1656,7 +1716,18 @@ def _make_validation_callback_class() -> Any:
             self._paths = paths
             self._env_factory = env_factory
             self._freq = int(config.validation.validation_freq_steps)
-            self._next_validation_step = self._freq
+            vms = getattr(
+                config.validation, "milestone_validation_steps", None
+            )
+            if vms:
+                self._val_milestones: Optional[Tuple[int, ...]] = tuple(
+                    sorted(int(x) for x in vms)
+                )
+                self._val_mi = 0
+            else:
+                self._val_milestones = None
+                self._val_mi = 0
+                self._next_validation_step = self._freq
             self._best_score: Optional[float] = None
             self._n_episodes_override = (
                 int(n_episodes_override)
@@ -1723,6 +1794,26 @@ def _make_validation_callback_class() -> Any:
             if not bool(self._config.validation.enabled):
                 return True
             steps = int(self.model.num_timesteps)
+            if self._val_milestones is not None:
+                if (
+                    self._val_mi < len(self._val_milestones)
+                    and steps >= self._val_milestones[self._val_mi]
+                ):
+                    while (
+                        self._val_mi < len(self._val_milestones)
+                        and steps >= self._val_milestones[self._val_mi]
+                    ):
+                        self._val_mi += 1
+                    try:
+                        self.run_once(num_timesteps=steps)
+                    except Exception:
+                        logger.error(
+                            "rl.callbacks: validation failed at %s timesteps",
+                            steps,
+                            exc_info=True,
+                        )
+                        raise
+                return True
             if steps < self._next_validation_step:
                 return True
             try:
@@ -2138,10 +2229,13 @@ def _make_validation_callback_class() -> Any:
             return False
 
         def _write_best_model_checkpoint(self) -> Path:
-            if str(self._config.run_mode) == "cloud_final_1m":
+            if str(self._config.run_mode) in (
+                "cloud_final_1m",
+                "cloud_final_1_5m",
+            ):
                 raise RuntimeError(
                     "best_validation_model.zip must not be written in "
-                    "cloud_final_1m (best checkpoint updates are disabled)."
+                    f"{self._config.run_mode} (best checkpoint updates are disabled)."
                 )
             best = self._paths.best_model_path
             _ppo_model_save_pickling_safe(self.model, best.with_suffix(""))

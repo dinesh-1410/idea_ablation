@@ -56,6 +56,7 @@ RunMode = Literal[
     "cloud_final",
     "cloud_final_1m",
     "cloud_final_3m",
+    "cloud_final_1_5m",
 ]
 VecEnvType = Literal["DummyVecEnv", "SubprocVecEnv"]
 SplitName = Literal["train", "val", "test"]
@@ -486,6 +487,15 @@ def resolve_run_mode_runtime(mode: RunMode) -> RunModeRuntime:
             smoke_total_timesteps=None,
             final_total_timesteps_default=3_000_000,
         )
+    if mode == "cloud_final_1_5m":
+        return RunModeRuntime(
+            run_mode=mode,
+            vec_env_type="SubprocVecEnv",
+            fixed_n_envs=None,
+            fixed_n_steps=None,
+            smoke_total_timesteps=None,
+            final_total_timesteps_default=1_523_712,
+        )
     raise ValueError(f"Unknown run mode: {mode!r}")
 
 
@@ -603,6 +613,15 @@ class PPOCheckpointConfig:
     deleted, regardless of this value.
     """
 
+    milestone_checkpoint_steps: Optional[Tuple[int, ...]] = None
+    """When set, numbered checkpoints run on these env-timestep crossings only.
+
+    Filenames use :func:`format_checkpoint_milestone_filename` (milestone label
+    in the stem), independent of the exact ``num_timesteps`` when the rollout
+    lands. ``checkpoint_freq_steps`` is ignored for numbered saves; latest
+    checkpoints still update each time.
+    """
+
     latest_filename: str = "latest_model.zip"
     best_filename: str = "best_validation_model.zip"
     best_metadata_filename: str = "best_validation_metadata.json"
@@ -682,6 +701,14 @@ class PPOValidationConfig:
     ad-hoc runs where best-checkpoint files should stay untouched; the
     post-training test evaluator must then resolve ``final_model.zip`` or
     ``latest_model.zip`` instead of requiring a best checkpoint.
+    """
+
+    milestone_validation_steps: Optional[Tuple[int, ...]] = None
+    """When set, validation runs when ``num_timesteps`` first crosses each value.
+
+    If several milestones are crossed in the same rollout step, a single
+    validation pass runs (at the current ``num_timesteps``). ``validation_freq_steps``
+    is ignored in this mode.
     """
 
 
@@ -854,11 +881,11 @@ class PPOConfig:
         # PPOResumeConfig so callers (and CLI overrides) only have to set one.
         if self.resume_checkpoint_path is not None and self.resume.explicit_path is None:
             self.resume.explicit_path = Path(self.resume_checkpoint_path)
-        # 1M cloud-final runs: validation metrics are logged, but we never
+        # 1M / 1.5M cloud-final runs: validation metrics are logged, but we never
         # overwrite best_validation_model.zip (full best selection is for 3M runs).
-        if self.run_mode == "cloud_final_1m":
+        if self.run_mode in ("cloud_final_1m", "cloud_final_1_5m"):
             self.validation.best_checkpoint_updates_enabled = False
-        if self.run_mode == "cloud_final_3m":
+        if self.run_mode in ("cloud_final_3m", "cloud_final_1_5m"):
             if self.validation.training_validation_episodes is None:
                 self.validation.training_validation_episodes = 50
 
@@ -964,6 +991,8 @@ class PPOConfig:
             return 500_000
         if rm == "cloud_final_3m":
             return 2_000_000
+        if rm == "cloud_final_1_5m":
+            return 9_999_999_999
         return 30_000
 
 
@@ -1557,6 +1586,7 @@ def add_ppo_config_override_arguments(parser: argparse.ArgumentParser) -> None:
             "cloud_final",
             "cloud_final_1m",
             "cloud_final_3m",
+            "cloud_final_1_5m",
         ),
         default=None,
         help="Override PPOConfig.run_mode.",
