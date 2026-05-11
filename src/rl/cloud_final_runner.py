@@ -33,6 +33,7 @@ import csv
 import json
 import logging
 import math
+import os
 import shutil
 import time
 import traceback
@@ -122,6 +123,7 @@ __all__ = [
     "format_run_complete_banner",
     "format_run_failed_banner",
     "format_startup_summary",
+    "format_training_completed_report_failed_banner",
     "main_cloud_script",
     "resolve_cloud_final_config",
     "run_cloud_final_training",
@@ -691,6 +693,58 @@ def format_run_complete_banner(
     if extra_completion_summary:
         lines.append("")
         lines.extend(list(extra_completion_summary))
+    return "\n".join(lines)
+
+
+def format_training_completed_report_failed_banner(
+    *,
+    experiment_root: Path,
+    final_model_path: Optional[Path],
+    recovery_script: str = "scripts/recover_cloud_final_test_evaluation.py",
+    traceback_path: Optional[Path] = None,
+    detail: Optional[str] = None,
+) -> str:
+    """Banner when PPO training finished and checkpoints exist but reporting failed."""
+    exp = Path(experiment_root).resolve()
+    ckpt_dir = exp / "checkpoints"
+    ckpt_lines: List[str] = []
+    for name in (
+        "final_model_step_1523712.zip",
+        "final_model.zip",
+        "latest_model.zip",
+    ):
+        p = ckpt_dir / name
+        if p.is_file():
+            ckpt_lines.append(f"  found: {p}")
+    if not ckpt_lines:
+        ckpt_lines.append(f"  (no common checkpoint names under {ckpt_dir})")
+    if final_model_path and Path(final_model_path).is_file():
+        ckpt_lines.insert(0, f"  final_model_path: {Path(final_model_path).resolve()}")
+
+    tb_disp = str(traceback_path) if traceback_path is not None else "n/a"
+    det = detail.strip() if detail else ""
+    lines = [
+        "",
+        "=" * 72,
+        "TRAINING COMPLETED, REPORT GENERATION FAILED",
+        "=" * 72,
+        "Model weights were saved before this failure; you do not need to retrain.",
+        f"Experiment directory:\n  {exp}",
+        "",
+        "Checkpoint files (verify on disk):",
+        *ckpt_lines,
+        "",
+        f"Traceback file: {tb_disp}",
+        "",
+        "Evaluation-only recovery (100 test days, PPO vs baseline, full report):",
+        f'  python {recovery_script} --experiment-dir "{exp}"',
+        "",
+        "Or call evaluate_ppo_test_100.py directly with --model-path pointing at",
+        "your saved checkpoint under checkpoints/.",
+        "=" * 72,
+    ]
+    if det:
+        lines.insert(4, f"Detail: {det}")
     return "\n".join(lines)
 
 
@@ -1568,6 +1622,7 @@ def run_cloud_final_training(
     metadata_report_status_out: str = "SKIPPED"
     te_result_holder: Dict[str, Any] = {}
     glucose_range_summary: Dict[str, int] = {}
+    report_stage_traceback_path: Optional[Path] = None
 
     try:
         diagnostics.set_phase(PHASE_ENV_CONSTRUCTION)
@@ -1890,11 +1945,15 @@ def run_cloud_final_training(
         _read_last_validation_from_history(paths)
     )
 
+    rte_flag_pre = getattr(args, "run_test_eval", None)
+    requested_post_training_eval = (
+        bool(spec.auto_run_test_eval)
+        if rte_flag_pre is None
+        else bool(rte_flag_pre)
+    )
+
     if exit_code == 0:
-        rte_flag = getattr(args, "run_test_eval", None)
-        want_test_eval = (
-            bool(spec.auto_run_test_eval) if rte_flag is None else bool(rte_flag)
-        )
+        want_test_eval = requested_post_training_eval
         try:
             diagnostics.set_phase(PHASE_FINAL_TEST_EVALUATION)
             t_te0 = time.perf_counter()
@@ -1925,6 +1984,28 @@ def run_cloud_final_training(
             test_eval_status_out = "FAILED"
             pdf_status_out = "FAILED"
             metadata_report_status_out = "FAILED"
+            tb_post = traceback.format_exc()
+            try:
+                report_stage_traceback_path = write_failure_traceback_file(
+                    paths.experiment_root,
+                    f"{tb_post}\nphase={PHASE_FINAL_TEST_EVALUATION}\n",
+                )
+            except Exception:
+                report_stage_traceback_path = default_failure_traceback_path(
+                    paths.experiment_root
+                )
+                try:
+                    report_stage_traceback_path.write_text(
+                        tb_post, encoding="utf-8"
+                    )
+                except OSError:
+                    pass
+            te_result_holder = {
+                "evaluation_status": "FAILED",
+                "pdf_report_status": "FAILED",
+                "metadata_report_status": "FAILED",
+                "pdf_report_error": f"{type(exc).__name__}: {exc}",
+            }
             logger.error(
                 "rl.cloud_final_runner: post-training evaluation failed: %s",
                 exc,
@@ -1944,6 +2025,12 @@ def run_cloud_final_training(
     diag_timing = diagnostics.to_summary_dict(
         total_elapsed_seconds=float(elapsed_seconds),
         completed_timesteps=int(completed_total),
+    )
+
+    summary_traceback_disp = traceback_file_written or (
+        str(report_stage_traceback_path)
+        if report_stage_traceback_path is not None
+        else None
     )
 
     run_summary = build_run_summary(
@@ -1974,7 +2061,7 @@ def run_cloud_final_training(
         failure_phase=failure_phase,
         actual_vec_env_class=actual_vec_class,
         fallback_to_dummy_vec_env=fallback_dummy,
-        traceback_path=traceback_file_written,
+        traceback_path=summary_traceback_disp,
         validation_n_episodes_effective=(
             int(cfg.validation.n_episodes)
             if isinstance(cfg.validation.n_episodes, int)
@@ -1998,7 +2085,63 @@ def run_cloud_final_training(
         metadata_report_status=metadata_report_status_out,
         metadata_report_error=te_result_holder.get("metadata_report_error"),
     )
-    save_run_summary(run_summary, paths.experiment_root)
+
+    run_summary_save_ok = True
+    try:
+        save_run_summary(run_summary, paths.experiment_root)
+    except Exception as save_exc:
+        run_summary_save_ok = False
+        logger.exception(
+            "rl.cloud_final_runner: failed to write run_summary.json",
+        )
+        tb_save = traceback.format_exc()
+        try:
+            report_stage_traceback_path = write_failure_traceback_file(
+                paths.experiment_root,
+                f"{tb_save}\nphase=run summary write\n",
+            )
+        except Exception:
+            report_stage_traceback_path = default_failure_traceback_path(
+                paths.experiment_root
+            )
+            try:
+                report_stage_traceback_path.write_text(tb_save, encoding="utf-8")
+            except OSError:
+                pass
+
+    need_report_recovery_banner = (
+        exit_code == 0
+        and str(training_status_out) == "COMPLETE"
+        and bool(requested_post_training_eval)
+        and (
+            not run_summary_save_ok
+            or str(test_eval_status_out) != "PASS"
+            or str(pdf_status_out) not in ("PASS", "SKIPPED")
+        )
+    )
+    if need_report_recovery_banner:
+        detail_parts: List[str] = []
+        if not run_summary_save_ok:
+            detail_parts.append("run_summary.json save failed")
+        if str(test_eval_status_out) != "PASS":
+            detail_parts.append(
+                f"test_eval_status={test_eval_status_out!r}"
+            )
+        if str(pdf_status_out) not in ("PASS", "SKIPPED"):
+            detail_parts.append(f"pdf_status={pdf_status_out!r}")
+        print(
+            format_training_completed_report_failed_banner(
+                experiment_root=paths.experiment_root,
+                final_model_path=final_model_path,
+                traceback_path=report_stage_traceback_path,
+                detail="; ".join(detail_parts) if detail_parts else None,
+            ),
+            flush=True,
+        )
+
+    process_exit_code = int(exit_code)
+    if exit_code == 0 and need_report_recovery_banner:
+        process_exit_code = 1
 
     banner_pdf: Optional[Path] = None
     if exit_code == 0 and te_result_holder.get("pdf_path"):
@@ -2075,6 +2218,6 @@ def run_cloud_final_training(
             flush=True,
         )
 
-    if emergency_triggered and exit_code == 0:
+    if emergency_triggered and process_exit_code == 0:
         return 2
-    return int(exit_code)
+    return int(process_exit_code)

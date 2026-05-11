@@ -102,7 +102,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "(8 envs × 3072 steps when n_envs=8)\n"
         f"  expected full PPO rollouts = {n_roll}\n"
         "  test eval checkpoint preference: final_model.zip (never best_validation)\n"
-        "  validation / periodic checkpoints: milestone-based (see runner)\n",
+        "  validation / periodic checkpoints: milestone-based (see runner)\n"
+        "  if reports fail after training: scripts/recover_cloud_final_test_evaluation.py\n",
         flush=True,
     )
     return main_cloud_script(
